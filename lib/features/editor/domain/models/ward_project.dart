@@ -1003,7 +1003,7 @@ class WardProject {
     this.captions = const [],
     CaptionTrackSettings? captionSettings,
   }) : captionSettings = captionSettings ??
-            CaptionTrackSettings(style: CaptionPresets.defaultStyle);
+            const CaptionTrackSettings(style: CaptionPresets.defaultStyle);
 
   final String id;
   final String name;

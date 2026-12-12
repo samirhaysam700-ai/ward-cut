@@ -1,0 +1,19 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+*.g.dart
+
+# Android signing secrets (never commit keys)
+android/key.properties
+android/app/*.jks
+android/app/*.keystore
+android/local.properties
+android/.gradle/
+
+# Generated Gradle wrapper copied in CI if absent
+.idea/
+*.iml
+.DS_Store

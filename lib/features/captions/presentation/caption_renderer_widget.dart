@@ -194,7 +194,6 @@ class CaptionCanvasPainter extends CustomPainter {
       text: TextSpan(style: baseTextStyle, children: spans),
       textAlign: TextAlign.center,
       textDirection: TextDirection.rtl,
-      maxLines: settings.lineLayout == CaptionLineLayout.twoLines ? 2 : 3,
     )..layout(maxWidth: maxWidth);
 
     final padX = 16.0 * scale;
@@ -286,7 +285,6 @@ class CaptionCanvasPainter extends CustomPainter {
         ),
         textAlign: TextAlign.center,
         textDirection: TextDirection.rtl,
-        maxLines: settings.lineLayout == CaptionLineLayout.twoLines ? 2 : 3,
       )..layout(maxWidth: maxWidth);
 
       for (var d = 4; d >= 1; d--) {
@@ -303,7 +301,6 @@ class CaptionCanvasPainter extends CustomPainter {
         text: TextSpan(style: baseTextStyle, children: strokeSpans),
         textAlign: TextAlign.center,
         textDirection: TextDirection.rtl,
-        maxLines: settings.lineLayout == CaptionLineLayout.twoLines ? 2 : 3,
       )..layout(maxWidth: maxWidth);
       strokePainter.paint(canvas, textOrigin);
     }

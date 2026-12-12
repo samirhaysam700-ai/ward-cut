@@ -100,12 +100,16 @@ void main() {
       () async {
         TestWidgetsFlutterBinding.ensureInitialized();
 
-        // Load real bundled Cairo TTF into Flutter's test font engine
-        final cairoBytes =
-            File('assets/fonts/Cairo-Regular.ttf').readAsBytesSync();
-        final loader = FontLoader('Cairo');
-        loader.addFont(Future.value(ByteData.sublistView(cairoBytes)));
-        await loader.load();
+        // Load real bundled Cairo & Tajawal TTFs into Flutter's test font engine
+        for (final entry in const {
+          'Cairo': 'assets/fonts/Cairo-Regular.ttf',
+          'Tajawal': 'assets/fonts/Tajawal-Regular.ttf',
+        }.entries) {
+          final fontBytes = File(entry.value).readAsBytesSync();
+          final loader = FontLoader(entry.key);
+          loader.addFont(Future.value(ByteData.sublistView(fontBytes)));
+          await loader.load();
+        }
 
         const rasterizer = CaptionFrameRasterizer();
         const hardSegment = CaptionSegment(
@@ -143,7 +147,7 @@ void main() {
         final settings = CaptionTrackSettings(
           style: CaptionPresets.builtIn40
               .firstWhere((p) => p.id == 'karaoke_pill_pink')
-              .copyWith(posY: 0.5),
+              .copyWith(fontSize: 26, posY: 0.5),
           numeralStyle: CaptionNumeralStyle.arabicIndic,
           preserveDiacritics: true,
         );

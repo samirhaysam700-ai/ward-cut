@@ -24,7 +24,7 @@ kotlin {
 android {
     namespace = "com.wardcut.editor"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    ndkVersion = "29.0.13113456"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -61,6 +61,18 @@ android {
             isShrinkResources = false
         }
     }
+
+    packaging {
+        jniLibs {
+            pickFirsts += setOf("**/libc++_shared.so")
+        }
+    }
+}
+
+configurations.all {
+    // whisper_ggml pulls ffmpeg-kit-min transitively; our app already ships
+    // ffmpeg-kit-full-gpl which is a strict superset of the same package.
+    exclude(group = "com.antonkarpenko", module = "ffmpeg-kit-min")
 }
 
 flutter {

@@ -70,6 +70,14 @@ jobs:
       - name: Run unit tests
         run: flutter test
 
+      - name: Accept Android SDK and NDK licenses
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+          fi
+
       - name: Build signed release APK
         run: flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }}
 

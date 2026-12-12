@@ -415,7 +415,7 @@ class ArabicFontRepository implements FontRepository {
   @override
   Future<void> toggleFavorite(String family) async {
     final prefs = await SharedPreferences.getInstance();
-    final list = [...(prefs.getStringList(_kFavoritesKey) ?? const [])];
+    final list = <String>[...(prefs.getStringList(_kFavoritesKey) ?? const <String>[])];
     if (list.contains(family)) {
       list.remove(family);
     } else {
@@ -427,7 +427,7 @@ class ArabicFontRepository implements FontRepository {
   @override
   Future<void> markRecentlyUsed(String family) async {
     final prefs = await SharedPreferences.getInstance();
-    final list = [...(prefs.getStringList(_kRecentKey) ?? const [])]
+    final list = <String>[...(prefs.getStringList(_kRecentKey) ?? const <String>[])]
       ..remove(family)
       ..insert(0, family);
     if (list.length > 10) {

@@ -30,7 +30,9 @@ class WardTheme {
       ),
     );
 
-    final textTheme = GoogleFonts.cairoTextTheme(base.textTheme).apply(
+    final cairoFamily = GoogleFonts.cairo().fontFamily;
+    final textTheme = base.textTheme.apply(
+      fontFamily: cairoFamily,
       bodyColor: textPrimary,
       displayColor: textPrimary,
     );

@@ -24,11 +24,8 @@ class ImportMediaSheet extends StatelessWidget {
   }
 
   Future<void> _pickFromFiles(BuildContext context) async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.video,
-      allowMultiple: false,
-    );
-    final path = result?.files.single.path;
+    final file = await FilePicker.pickFile(type: FileType.video);
+    final path = file?.path;
     if (context.mounted) {
       Navigator.of(context).pop(path);
     }

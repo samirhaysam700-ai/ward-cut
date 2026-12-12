@@ -111,6 +111,13 @@ class EditorController extends Notifier<EditorState?> {
     if (!ref.mounted || project == null) return;
 
     _history = UndoRedoStack<WardProject>(project, maxHistory: 50);
+    // Lazily pre-register fonts already used by text/caption overlays in this project
+    if (project.usedFonts.isNotEmpty) {
+      final fontRepo = ref.read(fontRepositoryProvider);
+      for (final spec in project.usedFonts) {
+        fontRepo.ensureFontLoaded(spec: spec, projectId: project.id);
+      }
+    }
     state = EditorState(
       project: project,
       selectedClipId:
@@ -654,6 +661,29 @@ class EditorController extends Notifier<EditorState?> {
     final current = state;
     if (current == null) return;
     final updated = TimelineOperations.updateCanvasRatio(current.project, ratio);
+    await _commitProjectEdit(updated);
+  }
+
+  Future<void> addTextOverlay(TextOverlayItem overlay) async {
+    final current = state;
+    if (current == null) return;
+    final updated = TimelineOperations.addTextOverlay(current.project, overlay);
+    await _commitProjectEdit(updated);
+  }
+
+  Future<void> updateTextOverlay(TextOverlayItem overlay) async {
+    final current = state;
+    if (current == null) return;
+    final updated =
+        TimelineOperations.updateTextOverlay(current.project, overlay);
+    await _commitProjectEdit(updated);
+  }
+
+  Future<void> deleteTextOverlay(String overlayId) async {
+    final current = state;
+    if (current == null) return;
+    final updated =
+        TimelineOperations.deleteTextOverlay(current.project, overlayId);
     await _commitProjectEdit(updated);
   }
 

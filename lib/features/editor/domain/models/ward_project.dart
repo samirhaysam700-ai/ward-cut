@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import '../../../fonts/domain/arabic_font_item.dart';
+
 enum CanvasAspectRatio {
   original,
   ratio9x16,
@@ -383,6 +385,108 @@ class VolumeAutomationPoint {
       VolumeAutomationPoint(
         timeMs: json['timeMs'] as int,
         volume: ((json['volume'] as num?) ?? 1.0).toDouble().clamp(0.0, 2.0),
+      );
+}
+
+class TextOverlayItem {
+  const TextOverlayItem({
+    required this.id,
+    required this.text,
+    required this.startMs,
+    required this.endMs,
+    this.font = const FontSpec(),
+    this.fontSize = 36.0,
+    this.colorValue = 0xFFFFFFFF,
+    this.strokeColorValue = 0xFF000000,
+    this.strokeWidth = 2.0,
+    this.backgroundColorValue = 0x66000000,
+    this.posX = 0.5,
+    this.posY = 0.78,
+    this.opacity = 1.0,
+  });
+
+  final String id;
+  final String text;
+  final int startMs;
+  final int endMs;
+  final FontSpec font;
+  final double fontSize;
+  final int colorValue;
+  final int strokeColorValue;
+  final double strokeWidth;
+  final int backgroundColorValue;
+  final double posX;
+  final double posY;
+  final double opacity;
+
+  int get durationMs => (endMs - startMs).clamp(200, 3600000);
+
+  TextOverlayItem copyWith({
+    String? id,
+    String? text,
+    int? startMs,
+    int? endMs,
+    FontSpec? font,
+    double? fontSize,
+    int? colorValue,
+    int? strokeColorValue,
+    double? strokeWidth,
+    int? backgroundColorValue,
+    double? posX,
+    double? posY,
+    double? opacity,
+  }) {
+    return TextOverlayItem(
+      id: id ?? this.id,
+      text: text ?? this.text,
+      startMs: startMs ?? this.startMs,
+      endMs: endMs ?? this.endMs,
+      font: font ?? this.font,
+      fontSize: (fontSize ?? this.fontSize).clamp(14.0, 120.0),
+      colorValue: colorValue ?? this.colorValue,
+      strokeColorValue: strokeColorValue ?? this.strokeColorValue,
+      strokeWidth: (strokeWidth ?? this.strokeWidth).clamp(0.0, 12.0),
+      backgroundColorValue: backgroundColorValue ?? this.backgroundColorValue,
+      posX: (posX ?? this.posX).clamp(0.05, 0.95),
+      posY: (posY ?? this.posY).clamp(0.08, 0.92),
+      opacity: (opacity ?? this.opacity).clamp(0.0, 1.0),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'text': text,
+        'startMs': startMs,
+        'endMs': endMs,
+        'font': font.toJson(),
+        'fontSize': fontSize,
+        'colorValue': colorValue,
+        'strokeColorValue': strokeColorValue,
+        'strokeWidth': strokeWidth,
+        'backgroundColorValue': backgroundColorValue,
+        'posX': posX,
+        'posY': posY,
+        'opacity': opacity,
+      };
+
+  factory TextOverlayItem.fromJson(Map<String, dynamic> json) =>
+      TextOverlayItem(
+        id: json['id'] as String,
+        text: (json['text'] as String?) ?? '',
+        startMs: (json['startMs'] as int?) ?? 0,
+        endMs: (json['endMs'] as int?) ?? 3000,
+        font: json['font'] is Map
+            ? FontSpec.fromJson(Map<String, dynamic>.from(json['font'] as Map))
+            : const FontSpec(),
+        fontSize: ((json['fontSize'] as num?) ?? 36.0).toDouble(),
+        colorValue: (json['colorValue'] as int?) ?? 0xFFFFFFFF,
+        strokeColorValue: (json['strokeColorValue'] as int?) ?? 0xFF000000,
+        strokeWidth: ((json['strokeWidth'] as num?) ?? 2.0).toDouble(),
+        backgroundColorValue:
+            (json['backgroundColorValue'] as int?) ?? 0x66000000,
+        posX: ((json['posX'] as num?) ?? 0.5).toDouble(),
+        posY: ((json['posY'] as num?) ?? 0.78).toDouble(),
+        opacity: ((json['opacity'] as num?) ?? 1.0).toDouble(),
       );
 }
 
@@ -893,6 +997,7 @@ class WardProject {
     this.canvasRatio = CanvasAspectRatio.original,
     this.thumbnailPath,
     required this.tracks,
+    this.textOverlays = const [],
   });
 
   final String id;
@@ -905,6 +1010,10 @@ class WardProject {
   final CanvasAspectRatio canvasRatio;
   final String? thumbnailPath;
   final List<TimelineTrack> tracks;
+  final List<TextOverlayItem> textOverlays;
+
+  List<FontSpec> get usedFonts =>
+      textOverlays.map((o) => o.font).toSet().toList();
 
   factory WardProject.empty({
     required String id,
@@ -1010,6 +1119,7 @@ class WardProject {
     String? thumbnailPath,
     bool clearThumbnailPath = false,
     List<TimelineTrack>? tracks,
+    List<TextOverlayItem>? textOverlays,
   }) {
     return WardProject(
       id: id ?? this.id,
@@ -1023,6 +1133,7 @@ class WardProject {
       thumbnailPath:
           clearThumbnailPath ? null : (thumbnailPath ?? this.thumbnailPath),
       tracks: tracks ?? this.tracks,
+      textOverlays: textOverlays ?? this.textOverlays,
     );
   }
 
@@ -1037,6 +1148,7 @@ class WardProject {
         'canvasRatio': canvasRatio.name,
         'thumbnailPath': thumbnailPath,
         'tracks': tracks.map((t) => t.toJson()).toList(),
+        'textOverlays': textOverlays.map((o) => o.toJson()).toList(),
       };
 
   String toJsonString() => jsonEncode(toJson());
@@ -1060,6 +1172,12 @@ class WardProject {
         tracks: ((json['tracks'] as List?) ?? const [])
             .map(
               (t) => TimelineTrack.fromJson(Map<String, dynamic>.from(t as Map)),
+            )
+            .toList(),
+        textOverlays: ((json['textOverlays'] as List?) ?? const [])
+            .map(
+              (o) =>
+                  TextOverlayItem.fromJson(Map<String, dynamic>.from(o as Map)),
             )
             .toList(),
       );

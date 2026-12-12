@@ -11,7 +11,10 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../core/storage/project_file_store.dart';
 import '../../editor/domain/models/ward_project.dart';
+import '../../fonts/domain/arabic_font_item.dart';
+import '../../fonts/domain/font_repository.dart';
 import '../domain/ffmpeg_filter_graph_builder.dart';
+import 'text_overlay_rasterizer.dart';
 
 @pragma('vm:entry-point')
 void wardCutExportTaskCallback() {
@@ -71,11 +74,17 @@ class ExportService {
   ExportService({
     required ProjectFileStore fileStore,
     required FfmpegFilterGraphBuilder builder,
+    required FontRepository fontRepository,
+    TextOverlayRasterizer rasterizer = const TextOverlayRasterizer(),
   })  : _fileStore = fileStore,
-        _builder = builder;
+        _builder = builder,
+        _fontRepository = fontRepository,
+        _rasterizer = rasterizer;
 
   final ProjectFileStore _fileStore;
   final FfmpegFilterGraphBuilder _builder;
+  final FontRepository _fontRepository;
+  final TextOverlayRasterizer _rasterizer;
 
   int? _activeSessionId;
   bool _cancelRequested = false;
@@ -114,10 +123,56 @@ class ExportService {
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     final outputPath = p.join(outDir.path, 'ward_cut_$timestamp.mp4');
 
+    // FontPreloadGuard: ensure every Arabic/custom font used in the project is
+    // fully downloaded and loaded into FontLoader BEFORE rasterizing PNGs.
+    final overlayLayers = <RenderedOverlayLayer>[];
+    if (project.textOverlays.isNotEmpty) {
+      try {
+        await _fontRepository.ensureProjectFontsReady(
+          project.usedFonts,
+          projectId: project.id,
+        );
+      } on FontUnavailableOfflineException catch (e) {
+        final failedState = ExportProgressState(
+          phase: ExportPhase.failed,
+          progress: 0.0,
+          errorMessage:
+              'تعذّر تحميل الخطوط المطلوبة للتصدير بدون إنترنت: ${e.missingFamilies.join('، ')}',
+        );
+        onProgress(failedState);
+        return failedState;
+      }
+
+      final (targetW, targetH) = FfmpegFilterGraphBuilder.resolveTargetDimensions(
+        project: project,
+        resolution: settings.resolution,
+      );
+      final proxyDir = await _fileStore.proxyDir(project.id);
+      for (final overlay in project.textOverlays) {
+        if (overlay.text.trim().isEmpty) continue;
+        final pngPath = await _rasterizer.renderOverlayToPng(
+          overlay: overlay,
+          targetWidth: targetW,
+          targetHeight: targetH,
+          outputDirPath: proxyDir.path,
+        );
+        if (pngPath != null) {
+          overlayLayers.add(
+            RenderedOverlayLayer(
+              imagePath: pngPath,
+              startMs: overlay.startMs,
+              endMs: overlay.endMs,
+            ),
+          );
+        }
+      }
+    }
+
     final buildResult = _builder.buildExportCommand(
       project: project,
       settings: settings,
       outputPath: outputPath,
+      overlayLayers: overlayLayers,
     );
 
     final completer = Completer<ExportProgressState>();

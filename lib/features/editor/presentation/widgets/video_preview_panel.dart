@@ -20,6 +20,8 @@ class VideoPreviewPanel extends StatefulWidget {
     required this.onPlayheadChanged,
     required this.onPlaybackEnded,
     required this.onTapImport,
+    this.onTapTextOverlay,
+    this.onMoveTextOverlay,
   });
 
   final WardProject project;
@@ -28,6 +30,9 @@ class VideoPreviewPanel extends StatefulWidget {
   final ValueChanged<int> onPlayheadChanged;
   final VoidCallback onPlaybackEnded;
   final VoidCallback onTapImport;
+  final ValueChanged<TextOverlayItem>? onTapTextOverlay;
+  final void Function(TextOverlayItem overlay, double posX, double posY)?
+      onMoveTextOverlay;
 
   @override
   State<VideoPreviewPanel> createState() => _VideoPreviewPanelState();
@@ -433,6 +438,11 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
       );
     }
 
+    final activeOverlays = TimelineOperations.activeTextOverlaysAt(
+      widget.project,
+      widget.playheadMs,
+    );
+
     return Container(
       color: Colors.black,
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
@@ -442,13 +452,71 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
           Center(
             child: AspectRatio(
               aspectRatio: widget.project.previewAspectRatio.clamp(0.4, 2.4),
-              child: Container(
-                color: const Color(0xFF06060A),
-                clipBehavior: Clip.hardEdge,
-                decoration: BoxDecoration(
-                  border: Border.all(color: WardTheme.border, width: 1),
+              child: LayoutBuilder(
+                builder: (ctx, box) => Container(
+                  color: const Color(0xFF06060A),
+                  clipBehavior: Clip.hardEdge,
+                  decoration: BoxDecoration(
+                    border: Border.all(color: WardTheme.border, width: 1),
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      buildTransitionAwarePreview(),
+                      for (final overlay in activeOverlays)
+                        Positioned(
+                          left: 8,
+                          right: 8,
+                          top: (overlay.posY * box.maxHeight - 28)
+                              .clamp(4.0, box.maxHeight - 36),
+                          child: GestureDetector(
+                            onTap: () => widget.onTapTextOverlay?.call(overlay),
+                            onPanUpdate: (d) {
+                              final nextX =
+                                  (overlay.posX + d.delta.dx / box.maxWidth)
+                                      .clamp(0.1, 0.9);
+                              final nextY =
+                                  (overlay.posY + d.delta.dy / box.maxHeight)
+                                      .clamp(0.1, 0.9);
+                              widget.onMoveTextOverlay?.call(
+                                overlay,
+                                nextX,
+                                nextY,
+                              );
+                            },
+                            child: Center(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Color(overlay.backgroundColorValue)
+                                      .withValues(alpha: overlay.opacity * 0.6),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  overlay.text,
+                                  textAlign: TextAlign.center,
+                                  textDirection: TextDirection.rtl,
+                                  style: TextStyle(
+                                    fontFamily:
+                                        overlay.font.effectiveFlutterFamily,
+                                    fontWeight: overlay.font.fontWeight,
+                                    fontSize: (overlay.fontSize *
+                                            (box.maxWidth / 360.0))
+                                        .clamp(12.0, 46.0),
+                                    color: Color(overlay.colorValue)
+                                        .withValues(alpha: overlay.opacity),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-                child: buildTransitionAwarePreview(),
               ),
             ),
           ),

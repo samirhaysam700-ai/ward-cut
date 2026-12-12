@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/audio/data/audio_tools_service.dart';
+import '../../features/fonts/data/arabic_font_repository.dart';
+import '../../features/fonts/domain/font_repository.dart';
 import '../../features/media_import/data/media_probe_service.dart';
 import '../../features/projects/data/project_repository.dart';
 import '../../features/projects/data/ward_database.dart';
@@ -38,6 +40,12 @@ final audioToolsServiceProvider = Provider<AudioToolsService>((ref) {
   return service;
 });
 
+final fontRepositoryProvider = Provider<FontRepository>((ref) {
+  return ArabicFontRepository(
+    fileStore: ref.watch(projectFileStoreProvider),
+  );
+});
+
 final ffmpegBuilderProvider = Provider<FfmpegFilterGraphBuilder>((ref) {
   return const FfmpegFilterGraphBuilder();
 });
@@ -46,6 +54,7 @@ final exportServiceProvider = Provider<ExportService>((ref) {
   return ExportService(
     fileStore: ref.watch(projectFileStoreProvider),
     builder: ref.watch(ffmpegBuilderProvider),
+    fontRepository: ref.watch(fontRepositoryProvider),
   );
 });
 

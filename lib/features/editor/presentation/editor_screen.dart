@@ -1,6 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/theme/ward_theme.dart';
 import '../../../core/utils/time_formatter.dart';
@@ -14,6 +15,7 @@ import '../domain/models/ward_project.dart';
 import 'editor_controller.dart';
 import 'widgets/editor_bottom_toolbar.dart';
 import 'widgets/speed_ramp_editor.dart';
+import 'widgets/text_overlay_editor_sheet.dart';
 import 'widgets/timeline_view.dart';
 import 'widgets/transition_picker_sheet.dart';
 import 'widgets/video_preview_panel.dart';
@@ -139,6 +141,38 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       leftIndex = 0;
     }
     await _handleOpenTransitionJunction(clips[leftIndex], clips[leftIndex + 1]);
+  }
+
+  Future<void> _handleAddOrEditTextOverlay([TextOverlayItem? existing]) async {
+    final state = ref.read(editorControllerProvider);
+    if (state == null) return;
+    ref.read(editorControllerProvider.notifier).setPlaying(false);
+
+    final totalMs =
+        state.project.totalDurationMs > 0 ? state.project.totalDurationMs : 5000;
+    final initial = existing ??
+        TextOverlayItem(
+          id: const Uuid().v4(),
+          text: '',
+          startMs: state.playheadMs,
+          endMs: (state.playheadMs + 3000).clamp(state.playheadMs + 500, totalMs),
+        );
+
+    final res = await TextOverlayEditorSheet.show(
+      context,
+      projectId: state.project.id,
+      initialOverlay: initial,
+      isExisting: existing != null,
+    );
+    if (res == null || !mounted) return;
+    final ctrl = ref.read(editorControllerProvider.notifier);
+    if (res.deleteRequested) {
+      await ctrl.deleteTextOverlay(res.overlay.id);
+    } else if (existing != null) {
+      await ctrl.updateTextOverlay(res.overlay);
+    } else {
+      await ctrl.addTextOverlay(res.overlay);
+    }
   }
 
   Future<void> _handleDetachAudio() async {
@@ -375,6 +409,12 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   onPlayheadChanged: controller.setPlayheadMs,
                   onPlaybackEnded: () => controller.setPlaying(false),
                   onTapImport: _handleImport,
+                  onTapTextOverlay: _handleAddOrEditTextOverlay,
+                  onMoveTextOverlay: (overlay, posX, posY) {
+                    controller.updateTextOverlay(
+                      overlay.copyWith(posX: posX, posY: posY),
+                    );
+                  },
                 ),
               ),
               // 2. Transport, Frame-Stepping & Timecode Bar
@@ -514,6 +554,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 onToggleReverse: controller.toggleSelectedReverse,
                 onFreezeFrame: _handleFreezeFrame,
                 onOpenTransition: _handleOpenTransitionFromToolbar,
+                onAddText: () => _handleAddOrEditTextOverlay(),
                 onVolumeChanged: controller.setSelectedVolume,
                 onToggleMute: controller.toggleSelectedMute,
                 onFadeChanged: (fadeIn, fadeOut) {

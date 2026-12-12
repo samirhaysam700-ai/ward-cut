@@ -720,6 +720,56 @@ class TimelineOperations {
     );
   }
 
+  static WardProject addTextOverlay(
+    WardProject project,
+    TextOverlayItem overlay,
+  ) {
+    final next = [...project.textOverlays, overlay]
+      ..sort((a, b) => a.startMs.compareTo(b.startMs));
+    return project.copyWith(
+      textOverlays: next,
+      updatedAt: DateTime.now(),
+      syncVersion: project.syncVersion + 1,
+      syncStatus: SyncStatus.dirty,
+    );
+  }
+
+  static WardProject updateTextOverlay(
+    WardProject project,
+    TextOverlayItem updatedOverlay,
+  ) {
+    final next = project.textOverlays
+        .map((o) => o.id == updatedOverlay.id ? updatedOverlay : o)
+        .toList()
+      ..sort((a, b) => a.startMs.compareTo(b.startMs));
+    return project.copyWith(
+      textOverlays: next,
+      updatedAt: DateTime.now(),
+      syncVersion: project.syncVersion + 1,
+      syncStatus: SyncStatus.dirty,
+    );
+  }
+
+  static WardProject deleteTextOverlay(WardProject project, String overlayId) {
+    final next =
+        project.textOverlays.where((o) => o.id != overlayId).toList();
+    return project.copyWith(
+      textOverlays: next,
+      updatedAt: DateTime.now(),
+      syncVersion: project.syncVersion + 1,
+      syncStatus: SyncStatus.dirty,
+    );
+  }
+
+  static List<TextOverlayItem> activeTextOverlaysAt(
+    WardProject project,
+    int timelineMs,
+  ) {
+    return project.textOverlays
+        .where((o) => timelineMs >= o.startMs && timelineMs <= o.endMs)
+        .toList();
+  }
+
   static ActiveClipLookup? findClipAtPosition(
     WardProject project,
     int timelineMs,

@@ -23,6 +23,7 @@ class EditorBottomToolbar extends StatelessWidget {
     required this.onToggleReverse,
     required this.onFreezeFrame,
     required this.onOpenTransition,
+    required this.onAddText,
     required this.onVolumeChanged,
     required this.onToggleMute,
     required this.onFadeChanged,
@@ -48,6 +49,7 @@ class EditorBottomToolbar extends StatelessWidget {
   final VoidCallback onToggleReverse;
   final VoidCallback onFreezeFrame;
   final VoidCallback onOpenTransition;
+  final VoidCallback onAddText;
   final ValueChanged<double> onVolumeChanged;
   final VoidCallback onToggleMute;
   final void Function(int? fadeInMs, int? fadeOutMs) onFadeChanged;
@@ -118,6 +120,7 @@ class EditorBottomToolbar extends StatelessWidget {
                 onOpenSpeed: () => onSelectTool(EditorTool.speed),
                 onOpenAudio: () => onSelectTool(EditorTool.audio),
                 onOpenTransition: onOpenTransition,
+                onAddText: onAddText,
                 onOpenCanvas: () => onSelectTool(EditorTool.canvas),
                 onDuplicate: onDuplicate,
                 onDelete: onDelete,
@@ -140,6 +143,7 @@ class _MainToolbar extends StatelessWidget {
     required this.onOpenSpeed,
     required this.onOpenAudio,
     required this.onOpenTransition,
+    required this.onAddText,
     required this.onOpenCanvas,
     required this.onDuplicate,
     required this.onDelete,
@@ -153,6 +157,7 @@ class _MainToolbar extends StatelessWidget {
   final VoidCallback onOpenSpeed;
   final VoidCallback onOpenAudio;
   final VoidCallback onOpenTransition;
+  final VoidCallback onAddText;
   final VoidCallback onOpenCanvas;
   final VoidCallback onDuplicate;
   final VoidCallback onDelete;
@@ -200,6 +205,11 @@ class _MainToolbar extends StatelessWidget {
             label: l10n.toolTransition,
             enabled: hasTransitionJunction,
             onTap: onOpenTransition,
+          ),
+          _ToolButton(
+            icon: Icons.text_fields_rounded,
+            label: l10n.toolText,
+            onTap: onAddText,
           ),
           _ToolButton(
             icon: Icons.aspect_ratio_rounded,

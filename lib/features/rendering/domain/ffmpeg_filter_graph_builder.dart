@@ -1,6 +1,18 @@
 import '../../editor/domain/models/ward_project.dart';
 import '../../editor/domain/timeline_operations.dart';
 
+class RenderedOverlayLayer {
+  const RenderedOverlayLayer({
+    required this.imagePath,
+    required this.startMs,
+    required this.endMs,
+  });
+
+  final String imagePath;
+  final int startMs;
+  final int endMs;
+}
+
 class FfmpegBuildResult {
   const FfmpegBuildResult({
     required this.arguments,
@@ -307,6 +319,7 @@ class FfmpegFilterGraphBuilder {
     required WardProject project,
     required ExportSettings settings,
     required String outputPath,
+    List<RenderedOverlayLayer> overlayLayers = const [],
     String watermarkFontPath = '/system/fonts/Roboto-Regular.ttf',
   }) {
     final videoClips = project.primaryClips;
@@ -343,6 +356,11 @@ class FfmpegFilterGraphBuilder {
     final audioInputStartIndex = videoClips.length;
     for (final audioClip in audioClips) {
       args.addAll(['-i', audioClip.sourcePath]);
+    }
+
+    final overlayInputStartIndex = audioInputStartIndex + audioClips.length;
+    for (final layer in overlayLayers) {
+      args.addAll(['-i', layer.imagePath]);
     }
 
     final filterParts = <String>[];
@@ -513,6 +531,18 @@ class FfmpegFilterGraphBuilder {
         );
         finalAudioLabel = 'alim';
       }
+    }
+
+    // Composite Flutter-rasterized Arabic text / caption PNG layers
+    for (var k = 0; k < overlayLayers.length; k++) {
+      final layer = overlayLayers[k];
+      final ovInputIdx = overlayInputStartIndex + k;
+      final nextLabel = 'vov$k';
+      filterParts.add(
+        '[$finalVideoLabel][$ovInputIdx:v]overlay=0:0:'
+        "enable='between(t,${_sec(layer.startMs)},${_sec(layer.endMs)})'[$nextLabel]",
+      );
+      finalVideoLabel = nextLabel;
     }
 
     if (settings.includeWatermark) {

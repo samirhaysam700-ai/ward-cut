@@ -1,0 +1,871 @@
+{
+  "count": 59,
+  "fonts": [
+    {
+      "family": "Alan Sans",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        300,
+        400,
+        500,
+        600,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Alexandria",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        100,
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Alkalami",
+      "category": "thuluth_diwani",
+      "googleCategory": "Serif",
+      "weights": [
+        400
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Almarai",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        300,
+        400,
+        700,
+        800
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": true,
+      "bundledAsset": "assets/fonts/Almarai-Regular.ttf"
+    },
+    {
+      "family": "Alyamama",
+      "category": "naskh",
+      "googleCategory": "Serif",
+      "weights": [
+        300,
+        400,
+        500,
+        600,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Amiri",
+      "category": "thuluth_diwani",
+      "googleCategory": "Serif",
+      "weights": [
+        400,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": true,
+      "bundledAsset": "assets/fonts/Amiri-Regular.ttf"
+    },
+    {
+      "family": "Amiri Quran",
+      "category": "thuluth_diwani",
+      "googleCategory": "Serif",
+      "weights": [
+        400
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Aref Ruqaa",
+      "category": "ruqaa",
+      "googleCategory": "Serif",
+      "weights": [
+        400,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Aref Ruqaa Ink",
+      "category": "ruqaa",
+      "googleCategory": "Serif",
+      "weights": [
+        400,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Badeen Display",
+      "category": "display_bold",
+      "googleCategory": "Display",
+      "weights": [
+        400
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Baloo Bhaijaan 2",
+      "category": "display_bold",
+      "googleCategory": "Display",
+      "weights": [
+        400,
+        500,
+        600,
+        700,
+        800
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Beiruti",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Blaka",
+      "category": "display_bold",
+      "googleCategory": "Display",
+      "weights": [
+        400
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Blaka Hollow",
+      "category": "display_bold",
+      "googleCategory": "Display",
+      "weights": [
+        400
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Blaka Ink",
+      "category": "display_bold",
+      "googleCategory": "Display",
+      "weights": [
+        400
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Cairo",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": true,
+      "bundledAsset": "assets/fonts/Cairo-Regular.ttf"
+    },
+    {
+      "family": "Cairo Play",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Cascadia Code",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        200,
+        300,
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Cascadia Mono",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        200,
+        300,
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Changa",
+      "category": "display_bold",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": true,
+      "bundledAsset": "assets/fonts/Changa-Regular.ttf"
+    },
+    {
+      "family": "El Messiri",
+      "category": "display_bold",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Estedad",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        100,
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Firjar",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        100,
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Fustat",
+      "category": "display_bold",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Google Sans",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Gulzar",
+      "category": "thuluth_diwani",
+      "googleCategory": "Serif",
+      "weights": [
+        400
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Handjet",
+      "category": "handwriting",
+      "googleCategory": "Display",
+      "weights": [
+        100,
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Harmattan",
+      "category": "naskh",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "IBM Plex Sans Arabic",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        100,
+        200,
+        300,
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Jomhuria",
+      "category": "display_bold",
+      "googleCategory": "Display",
+      "weights": [
+        400
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Katibeh",
+      "category": "thuluth_diwani",
+      "googleCategory": "Display",
+      "weights": [
+        400
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Kufam",
+      "category": "kufi",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        400,
+        500,
+        600,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Lalezar",
+      "category": "display_bold",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        400
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Lateef",
+      "category": "naskh",
+      "googleCategory": "Serif",
+      "weights": [
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Lemonada",
+      "category": "handwriting",
+      "googleCategory": "Display",
+      "weights": [
+        300,
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Mada",
+      "category": "naskh",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Marhey",
+      "category": "display_bold",
+      "googleCategory": "Display",
+      "weights": [
+        300,
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Markazi Text",
+      "category": "naskh",
+      "googleCategory": "Serif",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Mirza",
+      "category": "thuluth_diwani",
+      "googleCategory": "Serif",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Noto Kufi Arabic",
+      "category": "kufi",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        100,
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Noto Naskh Arabic",
+      "category": "naskh",
+      "googleCategory": "Serif",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": true,
+      "bundledAsset": "assets/fonts/NotoNaskhArabic-Regular.ttf"
+    },
+    {
+      "family": "Noto Nastaliq Urdu",
+      "category": "thuluth_diwani",
+      "googleCategory": "Serif",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Noto Sans Arabic",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        100,
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Oi",
+      "category": "display_bold",
+      "googleCategory": "Display",
+      "weights": [
+        400
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Parastoo",
+      "category": "naskh",
+      "googleCategory": "Serif",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Playpen Sans Arabic",
+      "category": "handwriting",
+      "googleCategory": "Handwriting",
+      "weights": [
+        100,
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Qahiri",
+      "category": "kufi",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        400
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Rakkas",
+      "category": "ruqaa",
+      "googleCategory": "Display",
+      "weights": [
+        400
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Readex Pro",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        200,
+        300,
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Reem Kufi",
+      "category": "kufi",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Reem Kufi Fun",
+      "category": "kufi",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Reem Kufi Ink",
+      "category": "kufi",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        400
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Rubik",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        300,
+        400,
+        500,
+        600,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Ruwudu",
+      "category": "naskh",
+      "googleCategory": "Serif",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Scheherazade New",
+      "category": "thuluth_diwani",
+      "googleCategory": "Serif",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Tajawal",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        200,
+        300,
+        400,
+        500,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": true,
+      "bundledAsset": "assets/fonts/Tajawal-Regular.ttf"
+    },
+    {
+      "family": "Vazirmatn",
+      "category": "modern",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        100,
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Vibes",
+      "category": "handwriting",
+      "googleCategory": "Display",
+      "weights": [
+        400
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    },
+    {
+      "family": "Zain",
+      "category": "handwriting",
+      "googleCategory": "Sans Serif",
+      "weights": [
+        200,
+        300,
+        400,
+        700,
+        800,
+        900
+      ],
+      "license": "SIL OFL 1.1",
+      "bundled": false,
+      "bundledAsset": null
+    }
+  ]
+}

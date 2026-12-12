@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import '../../captions/domain/arabic_text_processor.dart';
+import '../../captions/domain/caption_models.dart';
 import 'models/ward_project.dart';
 
 class ActiveClipLookup {
@@ -768,6 +770,98 @@ class TimelineOperations {
     return project.textOverlays
         .where((o) => timelineMs >= o.startMs && timelineMs <= o.endMs)
         .toList();
+  }
+
+  static WardProject setCaptions(
+    WardProject project,
+    List<CaptionSegment> captions,
+  ) {
+    final sorted = [...captions]..sort((a, b) => a.startMs.compareTo(b.startMs));
+    return project.copyWith(
+      captions: sorted,
+      updatedAt: DateTime.now(),
+      syncVersion: project.syncVersion + 1,
+      syncStatus: SyncStatus.dirty,
+    );
+  }
+
+  static WardProject updateCaptionSettings(
+    WardProject project,
+    CaptionTrackSettings settings,
+  ) {
+    return project.copyWith(
+      captionSettings: settings,
+      updatedAt: DateTime.now(),
+      syncVersion: project.syncVersion + 1,
+      syncStatus: SyncStatus.dirty,
+    );
+  }
+
+  static WardProject updateCaptionWord(
+    WardProject project, {
+    required String segmentId,
+    required String wordId,
+    required String newText,
+  }) {
+    final next = project.captions.map((seg) {
+      if (seg.id != segmentId) return seg;
+      final words = seg.words.map((w) {
+        if (w.id != wordId) return w;
+        return w.copyWith(
+          text: newText,
+          isEmphasized: ArabicTextProcessor.isImportantWord(newText),
+          emoji: ArabicTextProcessor.detectEmojiForWord(newText),
+        );
+      }).toList();
+      return seg.copyWith(words: words);
+    }).toList();
+    return setCaptions(project, next);
+  }
+
+  static WardProject moveCaptionSegment(
+    WardProject project, {
+    required String segmentId,
+    required int newStartMs,
+  }) {
+    final safeStart = newStartMs < 0 ? 0 : newStartMs;
+    final next = project.captions.map((seg) {
+      if (seg.id != segmentId) return seg;
+      final delta = safeStart - seg.startMs;
+      final shiftedWords = seg.words
+          .map(
+            (w) => w.copyWith(
+              startMs: (w.startMs + delta).clamp(0, 36000000),
+              endMs: (w.endMs + delta).clamp(50, 36000000),
+            ),
+          )
+          .toList();
+      return seg.copyWith(
+        startMs: safeStart,
+        endMs: (seg.endMs + delta).clamp(safeStart + 150, 36000000),
+        words: shiftedWords,
+      );
+    }).toList();
+    return setCaptions(project, next);
+  }
+
+  static WardProject deleteCaptionSegment(
+    WardProject project,
+    String segmentId,
+  ) {
+    final next = project.captions.where((s) => s.id != segmentId).toList();
+    return setCaptions(project, next);
+  }
+
+  static CaptionSegment? activeCaptionAt(
+    WardProject project,
+    int timelineMs,
+  ) {
+    for (final seg in project.captions) {
+      if (timelineMs >= seg.startMs && timelineMs <= seg.endMs) {
+        return seg;
+      }
+    }
+    return null;
   }
 
   static ActiveClipLookup? findClipAtPosition(

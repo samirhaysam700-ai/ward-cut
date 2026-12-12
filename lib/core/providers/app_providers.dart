@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/audio/data/audio_tools_service.dart';
+import '../../features/captions/data/offline_transcription_service.dart';
 import '../../features/fonts/data/arabic_font_repository.dart';
 import '../../features/fonts/domain/font_repository.dart';
 import '../../features/media_import/data/media_probe_service.dart';
@@ -42,6 +43,13 @@ final audioToolsServiceProvider = Provider<AudioToolsService>((ref) {
 
 final fontRepositoryProvider = Provider<FontRepository>((ref) {
   return ArabicFontRepository(
+    fileStore: ref.watch(projectFileStoreProvider),
+  );
+});
+
+final offlineTranscriptionServiceProvider =
+    Provider<OfflineTranscriptionService>((ref) {
+  return OfflineTranscriptionService(
     fileStore: ref.watch(projectFileStoreProvider),
   );
 });

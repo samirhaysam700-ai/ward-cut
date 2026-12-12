@@ -2,13 +2,19 @@
 
 جميع الخطوط المضمّنة في التطبيق ومكتبة الخطوط المحمّلة عند الطلب هي خطوط مفتوحة المصدر من Google Fonts مرخّصة تحت **SIL Open Font License 1.1 (OFL-1.1)** أو **Apache License 2.0**.
 
-## الخطوط المضمّنة داخل التطبيق (تعمل بدون إنترنت من أول تشغيل)
+## الخطوط الـ 12 المضمّنة داخل التطبيق (تعمل بدون إنترنت من أول تشغيل)
 - **Cairo** (`Cairo-Regular.ttf`) — License: SIL Open Font License 1.1 (OFL-1.1)
 - **Tajawal** (`Tajawal-Regular.ttf`) — License: SIL Open Font License 1.1 (OFL-1.1)
 - **Almarai** (`Almarai-Regular.ttf`) — License: SIL Open Font License 1.1 (OFL-1.1)
 - **Amiri** (`Amiri-Regular.ttf`) — License: SIL Open Font License 1.1 (OFL-1.1)
 - **Noto Naskh Arabic** (`NotoNaskhArabic-Regular.ttf`) — License: SIL Open Font License 1.1 (OFL-1.1)
 - **Changa** (`Changa-Regular.ttf`) — License: SIL Open Font License 1.1 (OFL-1.1)
+- **El Messiri** (`ElMessiri-Regular.ttf`) — License: SIL Open Font License 1.1 (OFL-1.1)
+- **Lalezar** (`Lalezar-Regular.ttf`) — License: SIL Open Font License 1.1 (OFL-1.1)
+- **Reem Kufi** (`ReemKufi-Regular.ttf`) — License: SIL Open Font License 1.1 (OFL-1.1)
+- **Markazi Text** (`MarkaziText-Regular.ttf`) — License: SIL Open Font License 1.1 (OFL-1.1)
+- **Harmattan** (`Harmattan-Regular.ttf`) — License: SIL Open Font License 1.1 (OFL-1.1)
+- **Rakkas** (`Rakkas-Regular.ttf`) — License: SIL Open Font License 1.1 (OFL-1.1)
 
 ## فهرس خطوط Google Fonts العربية (59 خطاً)
 - Alan Sans — SIL OFL 1.1 (weights: 300, 400, 500, 600, 700, 800, 900)

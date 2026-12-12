@@ -7,6 +7,7 @@ import '../../../core/theme/ward_theme.dart';
 import '../../../core/utils/time_formatter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../audio/data/audio_tools_service.dart';
+import '../../captions/presentation/captions_sheet.dart';
 import '../../media_import/data/media_probe_service.dart';
 import '../../media_import/presentation/import_sheet.dart';
 import '../../rendering/presentation/export_progress_screen.dart';
@@ -523,6 +524,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   onReorderVideoClips: controller.reorderVideoClips,
                   onMoveAudioClip: controller.moveAudioClip,
                   onTapTransitionJunction: _handleOpenTransitionJunction,
+                  onMoveCaptionSegment: controller.moveCaptionSegment,
                 ),
               ),
               // 4. Contextual Bottom Toolbar (Trim / Speed / Audio / Canvas)
@@ -555,6 +557,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 onFreezeFrame: _handleFreezeFrame,
                 onOpenTransition: _handleOpenTransitionFromToolbar,
                 onAddText: () => _handleAddOrEditTextOverlay(),
+                onOpenCaptions: () {
+                  controller.setPlaying(false);
+                  CaptionsSheet.show(context);
+                },
                 onVolumeChanged: controller.setSelectedVolume,
                 onToggleMute: controller.toggleSelectedMute,
                 onFadeChanged: (fadeIn, fadeOut) {

@@ -299,8 +299,8 @@
         700
       ],
       "license": "SIL OFL 1.1",
-      "bundled": false,
-      "bundledAsset": null
+      "bundled": true,
+      "bundledAsset": "assets/fonts/ElMessiri-Regular.ttf"
     },
     {
       "family": "Estedad",
@@ -411,8 +411,8 @@
         700
       ],
       "license": "SIL OFL 1.1",
-      "bundled": false,
-      "bundledAsset": null
+      "bundled": true,
+      "bundledAsset": "assets/fonts/Harmattan-Regular.ttf"
     },
     {
       "family": "IBM Plex Sans Arabic",
@@ -477,8 +477,8 @@
         400
       ],
       "license": "SIL OFL 1.1",
-      "bundled": false,
-      "bundledAsset": null
+      "bundled": true,
+      "bundledAsset": "assets/fonts/Lalezar-Regular.ttf"
     },
     {
       "family": "Lateef",
@@ -556,8 +556,8 @@
         700
       ],
       "license": "SIL OFL 1.1",
-      "bundled": false,
-      "bundledAsset": null
+      "bundled": true,
+      "bundledAsset": "assets/fonts/MarkaziText-Regular.ttf"
     },
     {
       "family": "Mirza",
@@ -701,8 +701,8 @@
         400
       ],
       "license": "SIL OFL 1.1",
-      "bundled": false,
-      "bundledAsset": null
+      "bundled": true,
+      "bundledAsset": "assets/fonts/Rakkas-Regular.ttf"
     },
     {
       "family": "Readex Pro",
@@ -731,8 +731,8 @@
         700
       ],
       "license": "SIL OFL 1.1",
-      "bundled": false,
-      "bundledAsset": null
+      "bundled": true,
+      "bundledAsset": "assets/fonts/ReemKufi-Regular.ttf"
     },
     {
       "family": "Reem Kufi Fun",

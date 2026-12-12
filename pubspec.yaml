@@ -32,6 +32,7 @@ dependencies:
   just_audio: ^0.10.5
   record: ^7.2.0
   shared_preferences: ^2.5.6
+  whisper_ggml: ^2.14.1
 
 dev_dependencies:
   flutter_test:
@@ -66,3 +67,21 @@ flutter:
     - family: Changa
       fonts:
         - asset: assets/fonts/Changa-Regular.ttf
+    - family: El Messiri
+      fonts:
+        - asset: assets/fonts/ElMessiri-Regular.ttf
+    - family: Lalezar
+      fonts:
+        - asset: assets/fonts/Lalezar-Regular.ttf
+    - family: Reem Kufi
+      fonts:
+        - asset: assets/fonts/ReemKufi-Regular.ttf
+    - family: Markazi Text
+      fonts:
+        - asset: assets/fonts/MarkaziText-Regular.ttf
+    - family: Harmattan
+      fonts:
+        - asset: assets/fonts/Harmattan-Regular.ttf
+    - family: Rakkas
+      fonts:
+        - asset: assets/fonts/Rakkas-Regular.ttf

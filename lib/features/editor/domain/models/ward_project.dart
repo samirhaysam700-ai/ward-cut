@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import '../../../captions/domain/caption_models.dart';
+import '../../../captions/domain/caption_presets.dart';
 import '../../../fonts/domain/arabic_font_item.dart';
 
 enum CanvasAspectRatio {
@@ -998,7 +1000,10 @@ class WardProject {
     this.thumbnailPath,
     required this.tracks,
     this.textOverlays = const [],
-  });
+    this.captions = const [],
+    CaptionTrackSettings? captionSettings,
+  }) : captionSettings = captionSettings ??
+            CaptionTrackSettings(style: CaptionPresets.defaultStyle);
 
   final String id;
   final String name;
@@ -1011,9 +1016,16 @@ class WardProject {
   final String? thumbnailPath;
   final List<TimelineTrack> tracks;
   final List<TextOverlayItem> textOverlays;
+  final List<CaptionSegment> captions;
+  final CaptionTrackSettings captionSettings;
 
-  List<FontSpec> get usedFonts =>
-      textOverlays.map((o) => o.font).toSet().toList();
+  List<FontSpec> get usedFonts {
+    final fonts = <FontSpec>{...textOverlays.map((o) => o.font)};
+    if (captions.isNotEmpty) {
+      fonts.add(captionSettings.style.font);
+    }
+    return fonts.toList();
+  }
 
   factory WardProject.empty({
     required String id,
@@ -1120,6 +1132,8 @@ class WardProject {
     bool clearThumbnailPath = false,
     List<TimelineTrack>? tracks,
     List<TextOverlayItem>? textOverlays,
+    List<CaptionSegment>? captions,
+    CaptionTrackSettings? captionSettings,
   }) {
     return WardProject(
       id: id ?? this.id,
@@ -1134,6 +1148,8 @@ class WardProject {
           clearThumbnailPath ? null : (thumbnailPath ?? this.thumbnailPath),
       tracks: tracks ?? this.tracks,
       textOverlays: textOverlays ?? this.textOverlays,
+      captions: captions ?? this.captions,
+      captionSettings: captionSettings ?? this.captionSettings,
     );
   }
 
@@ -1149,6 +1165,8 @@ class WardProject {
         'thumbnailPath': thumbnailPath,
         'tracks': tracks.map((t) => t.toJson()).toList(),
         'textOverlays': textOverlays.map((o) => o.toJson()).toList(),
+        'captions': captions.map((c) => c.toJson()).toList(),
+        'captionSettings': captionSettings.toJson(),
       };
 
   String toJsonString() => jsonEncode(toJson());
@@ -1180,6 +1198,17 @@ class WardProject {
                   TextOverlayItem.fromJson(Map<String, dynamic>.from(o as Map)),
             )
             .toList(),
+        captions: ((json['captions'] as List?) ?? const [])
+            .map(
+              (c) =>
+                  CaptionSegment.fromJson(Map<String, dynamic>.from(c as Map)),
+            )
+            .toList(),
+        captionSettings: json['captionSettings'] is Map
+            ? CaptionTrackSettings.fromJson(
+                Map<String, dynamic>.from(json['captionSettings'] as Map),
+              )
+            : null,
       );
 
   factory WardProject.fromJsonString(String raw) =>

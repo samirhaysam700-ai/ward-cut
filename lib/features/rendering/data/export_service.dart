@@ -14,6 +14,7 @@ import '../../editor/domain/models/ward_project.dart';
 import '../../fonts/domain/arabic_font_item.dart';
 import '../../fonts/domain/font_repository.dart';
 import '../domain/ffmpeg_filter_graph_builder.dart';
+import 'caption_frame_rasterizer.dart';
 import 'text_overlay_rasterizer.dart';
 
 @pragma('vm:entry-point')
@@ -76,15 +77,18 @@ class ExportService {
     required FfmpegFilterGraphBuilder builder,
     required FontRepository fontRepository,
     TextOverlayRasterizer rasterizer = const TextOverlayRasterizer(),
+    CaptionFrameRasterizer captionRasterizer = const CaptionFrameRasterizer(),
   })  : _fileStore = fileStore,
         _builder = builder,
         _fontRepository = fontRepository,
-        _rasterizer = rasterizer;
+        _rasterizer = rasterizer,
+        _captionRasterizer = captionRasterizer;
 
   final ProjectFileStore _fileStore;
   final FfmpegFilterGraphBuilder _builder;
   final FontRepository _fontRepository;
   final TextOverlayRasterizer _rasterizer;
+  final CaptionFrameRasterizer _captionRasterizer;
 
   int? _activeSessionId;
   bool _cancelRequested = false;
@@ -123,10 +127,10 @@ class ExportService {
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     final outputPath = p.join(outDir.path, 'ward_cut_$timestamp.mp4');
 
-    // FontPreloadGuard: ensure every Arabic/custom font used in the project is
-    // fully downloaded and loaded into FontLoader BEFORE rasterizing PNGs.
+    // FontPreloadGuard: ensure every Arabic/custom font used by text overlays
+    // AND captions is downloaded and loaded into FontLoader BEFORE rasterizing.
     final overlayLayers = <RenderedOverlayLayer>[];
-    if (project.textOverlays.isNotEmpty) {
+    if (project.textOverlays.isNotEmpty || project.captions.isNotEmpty) {
       try {
         await _fontRepository.ensureProjectFontsReady(
           project.usedFonts,
@@ -165,6 +169,17 @@ class ExportService {
             ),
           );
         }
+      }
+
+      if (project.captions.isNotEmpty) {
+        final captionLayers = await _captionRasterizer.rasterizeAllCaptions(
+          segments: project.captions,
+          settings: project.captionSettings,
+          targetWidth: targetW,
+          targetHeight: targetH,
+          outputDirPath: proxyDir.path,
+        );
+        overlayLayers.addAll(captionLayers);
       }
     }
 

@@ -34,6 +34,12 @@ class FontSpec {
     'Amiri',
     'Noto Naskh Arabic',
     'Changa',
+    'El Messiri',
+    'Lalezar',
+    'Reem Kufi',
+    'Markazi Text',
+    'Harmattan',
+    'Rakkas',
   };
 
   bool get isBundledDefaultWeight =>

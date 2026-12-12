@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/undo/undo_redo_stack.dart';
 import '../../audio/data/audio_tools_service.dart';
+import '../../captions/domain/caption_models.dart';
 import '../../media_import/data/media_probe_service.dart';
 import '../domain/models/ward_project.dart';
 import '../domain/timeline_operations.dart';
@@ -684,6 +685,56 @@ class EditorController extends Notifier<EditorState?> {
     if (current == null) return;
     final updated =
         TimelineOperations.deleteTextOverlay(current.project, overlayId);
+    await _commitProjectEdit(updated);
+  }
+
+  Future<void> setCaptions(List<CaptionSegment> captions) async {
+    final current = state;
+    if (current == null) return;
+    final updated = TimelineOperations.setCaptions(current.project, captions);
+    await _commitProjectEdit(updated);
+  }
+
+  Future<void> updateCaptionSettings(CaptionTrackSettings settings) async {
+    final current = state;
+    if (current == null) return;
+    final updated =
+        TimelineOperations.updateCaptionSettings(current.project, settings);
+    await _commitProjectEdit(updated);
+  }
+
+  Future<void> updateCaptionWord({
+    required String segmentId,
+    required String wordId,
+    required String newText,
+  }) async {
+    final current = state;
+    if (current == null) return;
+    final updated = TimelineOperations.updateCaptionWord(
+      current.project,
+      segmentId: segmentId,
+      wordId: wordId,
+      newText: newText,
+    );
+    await _commitProjectEdit(updated);
+  }
+
+  Future<void> moveCaptionSegment(String segmentId, int newStartMs) async {
+    final current = state;
+    if (current == null) return;
+    final updated = TimelineOperations.moveCaptionSegment(
+      current.project,
+      segmentId: segmentId,
+      newStartMs: newStartMs,
+    );
+    await _commitProjectEdit(updated);
+  }
+
+  Future<void> deleteCaptionSegment(String segmentId) async {
+    final current = state;
+    if (current == null) return;
+    final updated =
+        TimelineOperations.deleteCaptionSegment(current.project, segmentId);
     await _commitProjectEdit(updated);
   }
 

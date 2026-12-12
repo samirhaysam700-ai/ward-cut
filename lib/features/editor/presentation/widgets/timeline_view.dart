@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/theme/ward_theme.dart';
 import '../../../../core/utils/time_formatter.dart';
+import '../../../captions/domain/caption_models.dart';
 import '../../domain/models/ward_project.dart';
 import '../../domain/timeline_operations.dart';
 
@@ -23,6 +24,7 @@ class TimelineView extends StatefulWidget {
     required this.onReorderVideoClips,
     required this.onMoveAudioClip,
     required this.onTapTransitionJunction,
+    this.onMoveCaptionSegment,
   });
 
   final WardProject project;
@@ -39,6 +41,7 @@ class TimelineView extends StatefulWidget {
   final void Function(String clipId, int newStartMs) onMoveAudioClip;
   final void Function(ClipItem leftClip, ClipItem rightClip)
       onTapTransitionJunction;
+  final void Function(String segmentId, int newStartMs)? onMoveCaptionSegment;
 
   @override
   State<TimelineView> createState() => _TimelineViewState();
@@ -305,6 +308,43 @@ class _TimelineViewState extends State<TimelineView> {
                                         ],
                                       ),
                               ),
+                              // Draggable Captions Track
+                              if (widget.project.captions.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                SizedBox(
+                                  height: 30,
+                                  width: contentWidth + 80,
+                                  child: Stack(
+                                    children: widget.project.captions.map((seg) {
+                                      final left = (seg.startMs / 1000.0) * pps;
+                                      final width =
+                                          ((seg.durationMs / 1000.0) * pps)
+                                              .clamp(42.0, 20000.0);
+                                      return Positioned(
+                                        left: left,
+                                        top: 0,
+                                        bottom: 0,
+                                        child: _CaptionTrackTile(
+                                          key: ValueKey(seg.id),
+                                          segment: seg,
+                                          width: width,
+                                          pixelsPerSecond: pps,
+                                          onMovedMs: (newStart) {
+                                            final snapped = _applySnapping(
+                                              newStart,
+                                              haptic: true,
+                                            );
+                                            widget.onMoveCaptionSegment?.call(
+                                              seg.id,
+                                              snapped,
+                                            );
+                                          },
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                ),
+                              ],
                               // Independent Audio Tracks (Detached audio, Music, Voiceover, SFX)
                               for (final track in audioTracks)
                                 if (track.clips.isNotEmpty) ...[
@@ -687,6 +727,66 @@ class _AudioTrackClipTileState extends State<_AudioTrackClipTile> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CaptionTrackTile extends StatefulWidget {
+  const _CaptionTrackTile({
+    super.key,
+    required this.segment,
+    required this.width,
+    required this.pixelsPerSecond,
+    required this.onMovedMs,
+  });
+
+  final CaptionSegment segment;
+  final double width;
+  final double pixelsPerSecond;
+  final ValueChanged<int> onMovedMs;
+
+  @override
+  State<_CaptionTrackTile> createState() => _CaptionTrackTileState();
+}
+
+class _CaptionTrackTileState extends State<_CaptionTrackTile> {
+  double _dragDx = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onHorizontalDragStart: (_) => _dragDx = 0,
+      onHorizontalDragUpdate: (d) => _dragDx += d.delta.dx,
+      onHorizontalDragEnd: (_) {
+        final deltaMs = ((_dragDx / widget.pixelsPerSecond) * 1000).round();
+        if (deltaMs.abs() >= 25) {
+          widget.onMovedMs(
+            (widget.segment.startMs + deltaMs).clamp(0, 36000000),
+          );
+        }
+        _dragDx = 0;
+      },
+      child: Container(
+        width: widget.width,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        alignment: Alignment.centerRight,
+        decoration: BoxDecoration(
+          color: const Color(0xFF9333EA).withValues(alpha: 0.35),
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(color: const Color(0xFFA855F7), width: 1),
+        ),
+        child: Text(
+          widget.segment.fullText,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textDirection: TextDirection.rtl,
+          style: const TextStyle(
+            fontSize: 10,
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );

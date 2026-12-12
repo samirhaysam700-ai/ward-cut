@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 import '../../../../core/theme/ward_theme.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../audio/data/audio_preview_mixer.dart';
+import '../../../captions/presentation/caption_renderer_widget.dart';
 import '../../domain/models/ward_project.dart';
 import '../../domain/timeline_operations.dart';
 import 'transition_picker_sheet.dart';
@@ -442,6 +443,10 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
       widget.project,
       widget.playheadMs,
     );
+    final activeCaption = TimelineOperations.activeCaptionAt(
+      widget.project,
+      widget.playheadMs,
+    );
 
     return Container(
       color: Colors.black,
@@ -463,6 +468,12 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
                     fit: StackFit.expand,
                     children: [
                       buildTransitionAwarePreview(),
+                      if (activeCaption != null)
+                        CaptionPreviewOverlay(
+                          segment: activeCaption,
+                          settings: widget.project.captionSettings,
+                          timelineMs: widget.playheadMs,
+                        ),
                       for (final overlay in activeOverlays)
                         Positioned(
                           left: 8,

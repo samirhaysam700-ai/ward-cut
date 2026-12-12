@@ -1,0 +1,10 @@
+name: ffmpeg_kit_flutter_new_min
+description: Local Dart bridge forwarding ffmpeg_kit_flutter_new_min imports to ffmpeg_kit_flutter_new (full GPL) so Android builds never register duplicate com.antonkarpenko.ffmpegkit plugin namespaces.
+version: 3.4.2
+publish_to: none
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  ffmpeg_kit_flutter_new: ^5.0.0

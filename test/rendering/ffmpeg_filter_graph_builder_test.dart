@@ -154,10 +154,13 @@ void main() {
     });
 
     test('chains atempo filters across 0.1x to 10x and supports pitch shift', () {
-      expect(FfmpegFilterGraphBuilder.buildAtempoChain(4.0), 'atempo=2.0,atempo=2.0');
+      expect(
+        FfmpegFilterGraphBuilder.buildAtempoChain(4.0),
+        'atempo=2.0,atempo=2.0000',
+      );
       expect(
         FfmpegFilterGraphBuilder.buildAtempoChain(0.25),
-        'atempo=0.5,atempo=0.5',
+        'atempo=0.5,atempo=0.5000',
       );
 
       final fastProject = makeProject([
@@ -171,7 +174,7 @@ void main() {
       );
       expect(fastRes.expectedDurationMs, 2000);
       expect(fastRes.filterComplex, contains('setpts=(PTS-STARTPTS)/4.0000'));
-      expect(fastRes.filterComplex, contains('atempo=2.0,atempo=2.0'));
+      expect(fastRes.filterComplex, contains('atempo=2.0,atempo=2.0000'));
 
       final pitchProject = makeProject([
         makeClip(id: 'c2', path: '/tmp/p.mp4', trimEndMs: 4000)

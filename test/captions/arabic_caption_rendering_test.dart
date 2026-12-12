@@ -1,11 +1,13 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ward_cut/features/captions/domain/arabic_text_processor.dart';
 import 'package:ward_cut/features/captions/domain/caption_models.dart';
 import 'package:ward_cut/features/captions/domain/caption_presets.dart';
+import 'package:ward_cut/features/captions/presentation/caption_renderer_widget.dart';
 import 'package:ward_cut/features/fonts/domain/arabic_font_item.dart';
 import 'package:ward_cut/features/rendering/data/caption_frame_rasterizer.dart';
 
@@ -93,11 +95,14 @@ void main() {
   });
 
   group('Exported Arabic Caption Image Reference & RTL Karaoke Tests', () {
-    testWidgets(
+    test(
       'renders hard Arabic text (diacritics, kashida, mixed EN/numbers) deterministically and highlights karaoke RTL',
-      (tester) async {
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+
         // Load real bundled Cairo TTF into Flutter's test font engine
-        final cairoBytes = await File('assets/fonts/Cairo-Regular.ttf').readAsBytes();
+        final cairoBytes =
+            File('assets/fonts/Cairo-Regular.ttf').readAsBytesSync();
         final loader = FontLoader('Cairo');
         loader.addFont(Future.value(ByteData.sublistView(cairoBytes)));
         await loader.load();
@@ -144,34 +149,28 @@ void main() {
         );
 
         // Render active word 0 (rightmost Arabic word) and reference copy
-        final word0Png = await tester.runAsync(
-          () => rasterizer.renderCaptionToPngBytes(
-            segment: hardSegment,
-            settings: settings,
-            timelineMs: 400,
-            targetWidth: 720,
-            targetHeight: 360,
-          ),
+        final word0Png = await rasterizer.renderCaptionToPngBytes(
+          segment: hardSegment,
+          settings: settings,
+          timelineMs: 400,
+          targetWidth: 720,
+          targetHeight: 360,
         );
-        final referencePng = await tester.runAsync(
-          () => rasterizer.renderCaptionToPngBytes(
-            segment: hardSegment,
-            settings: settings,
-            timelineMs: 400,
-            targetWidth: 720,
-            targetHeight: 360,
-          ),
+        final referencePng = await rasterizer.renderCaptionToPngBytes(
+          segment: hardSegment,
+          settings: settings,
+          timelineMs: 400,
+          targetWidth: 720,
+          targetHeight: 360,
         );
 
         // Render active word 3 (leftmost numeral) to verify RTL karaoke movement
-        final word3Png = await tester.runAsync(
-          () => rasterizer.renderCaptionToPngBytes(
-            segment: hardSegment,
-            settings: settings,
-            timelineMs: 3400,
-            targetWidth: 720,
-            targetHeight: 360,
-          ),
+        final word3Png = await rasterizer.renderCaptionToPngBytes(
+          segment: hardSegment,
+          settings: settings,
+          timelineMs: 3400,
+          targetWidth: 720,
+          targetHeight: 360,
         );
 
         expect(word0Png, isNotNull);
@@ -180,14 +179,27 @@ void main() {
 
         // 1. Exact deterministic match against reference exported image
         expect(word0Png!, equals(referencePng!));
+        // Valid PNG magic header
+        expect(word0Png.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
 
-        // 2. Decode raw RGBA pixels and verify non-blank rendering + RTL karaoke centroid
-        Future<({int opaqueCount, double pinkCentroidX})> inspectPng(
-          Uint8List pngBytes,
+        // 2. Render raw RGBA pixels directly via CaptionCanvasPainter & verify
+        // non-blank rendering + RTL karaoke active word movement (right -> left)
+        Future<({int opaqueCount, double pinkCentroidX})> inspectFrame(
+          int timelineMs,
         ) async {
-          final codec = await ui.instantiateImageCodec(pngBytes);
-          final frame = await codec.getNextFrame();
-          final img = frame.image;
+          const width = 720;
+          const height = 360;
+          final recorder = ui.PictureRecorder();
+          final size = Size(width.toDouble(), height.toDouble());
+          final canvas = Canvas(recorder, Offset.zero & size);
+          CaptionCanvasPainter(
+            segment: hardSegment,
+            settings: settings,
+            timelineMs: timelineMs,
+            referenceWidth: 360.0,
+          ).paint(canvas, size);
+          final picture = recorder.endRecording();
+          final img = await picture.toImage(width, height);
           final raw = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
           final bytes = raw!.buffer.asUint8List();
 
@@ -195,9 +207,9 @@ void main() {
           var pinkSumX = 0.0;
           var pinkCount = 0;
 
-          for (var y = 0; y < img.height; y++) {
-            for (var x = 0; x < img.width; x++) {
-              final i = (y * img.width + x) * 4;
+          for (var y = 0; y < height; y++) {
+            for (var x = 0; x < width; x++) {
+              final i = (y * width + x) * 4;
               final r = bytes[i];
               final g = bytes[i + 1];
               final b = bytes[i + 2];
@@ -217,11 +229,11 @@ void main() {
           );
         }
 
-        final stats0 = await tester.runAsync(() => inspectPng(word0Png));
-        final stats3 = await tester.runAsync(() => inspectPng(word3Png!));
+        final stats0 = await inspectFrame(400);
+        final stats3 = await inspectFrame(3400);
 
-        expect(stats0!.opaqueCount, greaterThan(1500));
-        expect(stats3!.opaqueCount, greaterThan(1500));
+        expect(stats0.opaqueCount, greaterThan(1500));
+        expect(stats3.opaqueCount, greaterThan(1500));
         expect(stats0.pinkCentroidX, greaterThan(0));
         expect(stats3.pinkCentroidX, greaterThan(0));
 

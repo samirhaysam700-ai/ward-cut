@@ -6,23 +6,23 @@ import 'caption_models.dart';
 class CaptionPresets {
   const CaptionPresets._();
 
-  static CaptionStylePreset get defaultStyle => builtIn40.first;
+  static const CaptionStylePreset defaultStyle = CaptionStylePreset(
+    id: 'karaoke_rose',
+    nameAr: 'كاريوكي وردي',
+    category: CaptionStyleCategory.karaoke,
+    font: FontSpec(family: 'Cairo'),
+    fontSize: 36,
+    textColor: 0xFFFFFFFF,
+    activeWordColor: 0xFFFF2E63,
+    strokeColor: 0xFF000000,
+    strokeWidth: 3.0,
+    animation: CaptionAnimation.pop,
+    highlightMode: CaptionHighlightMode.color,
+  );
 
   static const List<CaptionStylePreset> builtIn40 = [
     // === 1. KARAOKE (6 styles) ===
-    CaptionStylePreset(
-      id: 'karaoke_rose',
-      nameAr: 'كاريوكي وردي',
-      category: CaptionStyleCategory.karaoke,
-      font: FontSpec(family: 'Cairo'),
-      fontSize: 36,
-      textColor: 0xFFFFFFFF,
-      activeWordColor: 0xFFFF2E63,
-      strokeColor: 0xFF000000,
-      strokeWidth: 3.0,
-      animation: CaptionAnimation.pop,
-      highlightMode: CaptionHighlightMode.color,
-    ),
+    defaultStyle,
     CaptionStylePreset(
       id: 'karaoke_gold',
       nameAr: 'كاريوكي ذهبي',

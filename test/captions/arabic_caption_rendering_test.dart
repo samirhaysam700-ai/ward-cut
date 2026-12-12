@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -104,30 +103,30 @@ void main() {
         await loader.load();
 
         const rasterizer = CaptionFrameRasterizer();
-        final hardSegment = CaptionSegment(
+        const hardSegment = CaptionSegment(
           id: 'hard_ar',
           startMs: 0,
           endMs: 4000,
           words: [
-            const CaptionWord(
+            CaptionWord(
               id: 'w0',
               text: 'السَّلامُ',
               startMs: 0,
               endMs: 1000,
             ),
-            const CaptionWord(
+            CaptionWord(
               id: 'w1',
               text: 'عَلَـيـكُم',
               startMs: 1000,
               endMs: 2000,
             ),
-            const CaptionWord(
+            CaptionWord(
               id: 'w2',
               text: 'Ward',
               startMs: 2000,
               endMs: 3000,
             ),
-            const CaptionWord(
+            CaptionWord(
               id: 'w3',
               text: '٢٠٢٦',
               startMs: 3000,

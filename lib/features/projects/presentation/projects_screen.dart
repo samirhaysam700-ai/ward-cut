@@ -9,7 +9,6 @@ import '../../../core/theme/ward_theme.dart';
 import '../../../core/utils/time_formatter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../editor/domain/models/ward_project.dart';
-import '../../settings/presentation/settings_controller.dart';
 
 class ProjectsScreen extends ConsumerWidget {
   const ProjectsScreen({super.key});
@@ -101,7 +100,6 @@ class ProjectsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final projectsAsync = ref.watch(projectsStreamProvider);
-    final updateState = ref.watch(updateControllerProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -128,11 +126,7 @@ class ProjectsScreen extends ConsumerWidget {
           IconButton(
             tooltip: l10n.settingsTitle,
             onPressed: () => context.push('/settings'),
-            icon: Badge(
-              isLabelVisible: updateState.hasUpdate,
-              backgroundColor: WardTheme.accent,
-              child: const Icon(Icons.settings_rounded),
-            ),
+            icon: const Icon(Icons.settings_rounded),
           ),
         ],
       ),
@@ -141,49 +135,6 @@ class ProjectsScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (updateState.hasUpdate && updateState.latestRelease != null) ...[
-              const SizedBox(height: 8),
-              Material(
-                color: WardTheme.accentSoft,
-                borderRadius: BorderRadius.circular(14),
-                child: InkWell(
-                  onTap: () => context.push('/settings'),
-                  borderRadius: BorderRadius.circular(14),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.system_update_rounded,
-                          color: WardTheme.accent,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            l10n.updateBannerAvailable(
-                              updateState.latestRelease!.tagName,
-                            ),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: WardTheme.textPrimary,
-                            ),
-                          ),
-                        ),
-                        const Icon(
-                          Icons.chevron_left_rounded,
-                          color: WardTheme.accent,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
             const SizedBox(height: 8),
             _NewProjectBanner(
               label: l10n.newProject,

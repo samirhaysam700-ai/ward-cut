@@ -1,223 +1,207 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/github_update_service.dart';
-import '../domain/github_release.dart';
+import '../data/http_update_repository.dart';
+import '../domain/app_update_info.dart';
+import '../domain/update_repository.dart';
 
-enum UpdateStatus {
+enum UpdateCheckStatus {
   idle,
   checking,
   upToDate,
   available,
   downloading,
-  readyToInstall,
-  needPermission,
-  notFound,
-  error,
+  needInstallPermission,
+  checkFailed,
+  downloadFailed,
 }
 
-class UpdateState {
-  const UpdateState({
-    this.versionInfo = const AppVersionInfo(version: '1.0.0', buildNumber: 1),
-    this.config = const UpdateSettingsConfig(),
-    this.status = UpdateStatus.idle,
-    this.latestRelease,
+class UpdateUiState {
+  const UpdateUiState({
+    this.installedVersion = const InstalledAppVersion(
+      versionName: '1.0.0',
+      versionCode: 1,
+    ),
+    this.status = UpdateCheckStatus.idle,
+    this.availableUpdate,
     this.downloadProgress = 0.0,
-    this.downloadedBytes = 0,
+    this.receivedBytes = 0,
     this.totalBytes = 0,
     this.downloadedApkPath,
-    this.errorMessage,
-    this.initialized = false,
   });
 
-  final AppVersionInfo versionInfo;
-  final UpdateSettingsConfig config;
-  final UpdateStatus status;
-  final GitHubRelease? latestRelease;
+  final InstalledAppVersion installedVersion;
+  final UpdateCheckStatus status;
+  final AppUpdateInfo? availableUpdate;
   final double downloadProgress;
-  final int downloadedBytes;
+  final int receivedBytes;
   final int totalBytes;
   final String? downloadedApkPath;
-  final String? errorMessage;
-  final bool initialized;
 
-  bool get hasUpdate =>
-      status == UpdateStatus.available ||
-      status == UpdateStatus.downloading ||
-      status == UpdateStatus.readyToInstall ||
-      status == UpdateStatus.needPermission;
+  int get downloadPercent => (downloadProgress * 100).round().clamp(0, 100);
 
-  UpdateState copyWith({
-    AppVersionInfo? versionInfo,
-    UpdateSettingsConfig? config,
-    UpdateStatus? status,
-    GitHubRelease? latestRelease,
+  UpdateUiState copyWith({
+    InstalledAppVersion? installedVersion,
+    UpdateCheckStatus? status,
+    AppUpdateInfo? availableUpdate,
+    bool clearAvailableUpdate = false,
     double? downloadProgress,
-    int? downloadedBytes,
+    int? receivedBytes,
     int? totalBytes,
     String? downloadedApkPath,
-    String? errorMessage,
-    bool clearError = false,
-    bool? initialized,
+    bool clearDownloadedPath = false,
   }) {
-    return UpdateState(
-      versionInfo: versionInfo ?? this.versionInfo,
-      config: config ?? this.config,
+    return UpdateUiState(
+      installedVersion: installedVersion ?? this.installedVersion,
       status: status ?? this.status,
-      latestRelease: latestRelease ?? this.latestRelease,
+      availableUpdate: clearAvailableUpdate
+          ? null
+          : (availableUpdate ?? this.availableUpdate),
       downloadProgress: downloadProgress ?? this.downloadProgress,
-      downloadedBytes: downloadedBytes ?? this.downloadedBytes,
+      receivedBytes: receivedBytes ?? this.receivedBytes,
       totalBytes: totalBytes ?? this.totalBytes,
-      downloadedApkPath: downloadedApkPath ?? this.downloadedApkPath,
-      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
-      initialized: initialized ?? this.initialized,
+      downloadedApkPath: clearDownloadedPath
+          ? null
+          : (downloadedApkPath ?? this.downloadedApkPath),
     );
   }
 }
 
-final githubUpdateServiceProvider = Provider<GitHubUpdateService>((ref) {
-  return GitHubUpdateService();
+final updateRepositoryProvider = Provider<UpdateRepository>((ref) {
+  return HttpUpdateRepository();
 });
 
-class UpdateController extends Notifier<UpdateState> {
-  bool _startupChecked = false;
-
+class UpdateController extends Notifier<UpdateUiState> {
   @override
-  UpdateState build() {
-    Future.microtask(_init);
-    return const UpdateState();
+  UpdateUiState build() {
+    Future.microtask(_loadInstalledVersion);
+    return const UpdateUiState();
   }
 
-  Future<void> _init() async {
-    final service = ref.read(githubUpdateServiceProvider);
-    final versionInfo = await service.getInstalledVersion();
-    final config = await service.loadConfig();
+  Future<void> _loadInstalledVersion() async {
+    final repo = ref.read(updateRepositoryProvider);
+    final installed = await repo.getInstalledVersion();
     if (!ref.mounted) return;
+    state = state.copyWith(installedVersion: installed);
+  }
+
+  /// Checks for updates comparing strictly by integer versionCode.
+  Future<UpdateCheckStatus> checkForUpdates() async {
+    final repo = ref.read(updateRepositoryProvider);
     state = state.copyWith(
-      versionInfo: versionInfo,
-      config: config,
-      initialized: true,
+      status: UpdateCheckStatus.checking,
+      clearDownloadedPath: true,
     );
-    if (config.autoCheck && !_startupChecked) {
-      _startupChecked = true;
-      await checkForUpdates(silent: true);
-    }
-  }
 
-  Future<void> updateConfig({
-    String? repo,
-    String? token,
-    bool? autoCheck,
-  }) async {
-    final next = state.config.copyWith(
-      repo: repo,
-      token: token,
-      autoCheck: autoCheck,
-    );
-    state = state.copyWith(config: next);
-    await ref.read(githubUpdateServiceProvider).saveConfig(next);
-  }
-
-  Future<void> checkForUpdates({bool silent = false}) async {
-    final service = ref.read(githubUpdateServiceProvider);
-    if (!silent) {
-      state = state.copyWith(status: UpdateStatus.checking, clearError: true);
-    }
     try {
-      final release = await service.fetchLatestRelease(
-        repo: state.config.repo,
-        token: state.config.token,
-      );
-      if (!ref.mounted) return;
+      final installed = await repo.getInstalledVersion();
+      final latest = await repo.fetchLatestUpdate();
+      if (!ref.mounted) return UpdateCheckStatus.idle;
 
-      final isNewer = ReleaseVersionComparator.isNewer(
-        currentVersion: state.versionInfo.version,
-        currentBuild: state.versionInfo.buildNumber,
-        releaseTag: release.tagName,
-      );
+      if (latest != null &&
+          UpdateVersionPolicy.isNewerVersion(
+            installedVersionCode: installed.versionCode,
+            availableVersionCode: latest.versionCode,
+          )) {
+        state = state.copyWith(
+          installedVersion: installed,
+          availableUpdate: latest,
+          status: UpdateCheckStatus.available,
+        );
+        return UpdateCheckStatus.available;
+      }
 
       state = state.copyWith(
-        latestRelease: release,
-        status: isNewer ? UpdateStatus.available : UpdateStatus.upToDate,
-        clearError: true,
+        installedVersion: installed,
+        clearAvailableUpdate: true,
+        status: UpdateCheckStatus.upToDate,
       );
-    } on GitHubReleaseNotFoundException {
-      if (!ref.mounted) return;
-      if (!silent) {
-        state = state.copyWith(status: UpdateStatus.notFound, clearError: true);
-      }
-    } catch (e) {
-      if (!ref.mounted) return;
-      if (!silent) {
-        state = state.copyWith(
-          status: UpdateStatus.error,
-          errorMessage: e.toString(),
-        );
-      }
+      return UpdateCheckStatus.upToDate;
+    } catch (_) {
+      if (!ref.mounted) return UpdateCheckStatus.checkFailed;
+      state = state.copyWith(status: UpdateCheckStatus.checkFailed);
+      return UpdateCheckStatus.checkFailed;
     }
   }
 
-  Future<void> downloadAndInstall() async {
-    final release = state.latestRelease;
-    if (release == null) return;
-    final service = ref.read(githubUpdateServiceProvider);
+  Future<UpdateCheckStatus> downloadAndInstall() async {
+    final update = state.availableUpdate;
+    if (update == null) return UpdateCheckStatus.idle;
 
-    // If already downloaded, launch installer directly
-    if (state.downloadedApkPath != null &&
-        (state.status == UpdateStatus.readyToInstall ||
-            state.status == UpdateStatus.needPermission)) {
-      await _launchInstaller(state.downloadedApkPath!);
-      return;
-    }
+    final repo = ref.read(updateRepositoryProvider);
 
     state = state.copyWith(
-      status: UpdateStatus.downloading,
+      status: UpdateCheckStatus.downloading,
       downloadProgress: 0.0,
-      downloadedBytes: 0,
-      totalBytes: release.apkSizeBytes,
-      clearError: true,
+      receivedBytes: 0,
+      totalBytes: update.fileSizeBytes,
     );
 
     try {
-      final path = await service.downloadReleaseApk(
-        release: release,
-        token: state.config.token,
+      final apkPath = await repo.downloadUpdatePackage(
+        update: update,
         onProgress: (received, total) {
           if (!ref.mounted) return;
-          final pct = total > 0 ? (received / total).clamp(0.0, 1.0) : 0.0;
+          final ratio = total > 0 ? (received / total).clamp(0.0, 1.0) : 0.0;
           state = state.copyWith(
-            downloadProgress: pct,
-            downloadedBytes: received,
+            downloadProgress: ratio,
+            receivedBytes: received,
             totalBytes: total,
           );
         },
       );
-      if (!ref.mounted) return;
+
+      if (!ref.mounted) return UpdateCheckStatus.idle;
       state = state.copyWith(
-        downloadedApkPath: path,
+        downloadedApkPath: apkPath,
         downloadProgress: 1.0,
-        status: UpdateStatus.readyToInstall,
       );
-      await _launchInstaller(path);
-    } catch (e) {
-      if (!ref.mounted) return;
+
+      return await triggerInstall();
+    } on UpdateCancelledException {
+      if (!ref.mounted) return UpdateCheckStatus.idle;
       state = state.copyWith(
-        status: UpdateStatus.error,
-        errorMessage: e.toString(),
+        status: UpdateCheckStatus.available,
+        downloadProgress: 0.0,
+        receivedBytes: 0,
       );
+      return UpdateCheckStatus.idle;
+    } catch (_) {
+      if (!ref.mounted) return UpdateCheckStatus.downloadFailed;
+      state = state.copyWith(
+        status: UpdateCheckStatus.downloadFailed,
+        downloadProgress: 0.0,
+      );
+      return UpdateCheckStatus.downloadFailed;
     }
   }
 
-  Future<void> _launchInstaller(String apkPath) async {
-    final service = ref.read(githubUpdateServiceProvider);
-    final res = await service.installDownloadedApk(apkPath);
-    if (!ref.mounted) return;
-    if (res == ApkInstallLaunchResult.needPermission) {
-      state = state.copyWith(status: UpdateStatus.needPermission);
-    } else {
-      state = state.copyWith(status: UpdateStatus.readyToInstall);
+  Future<UpdateCheckStatus> triggerInstall() async {
+    final apkPath = state.downloadedApkPath;
+    if (apkPath == null) return UpdateCheckStatus.idle;
+
+    final repo = ref.read(updateRepositoryProvider);
+    try {
+      final result = await repo.installUpdatePackage(apkPath);
+      if (!ref.mounted) return UpdateCheckStatus.idle;
+
+      if (result == ApkInstallResult.needPermission) {
+        state = state.copyWith(status: UpdateCheckStatus.needInstallPermission);
+        return UpdateCheckStatus.needInstallPermission;
+      }
+
+      state = state.copyWith(status: UpdateCheckStatus.idle);
+      return UpdateCheckStatus.idle;
+    } catch (_) {
+      if (!ref.mounted) return UpdateCheckStatus.downloadFailed;
+      state = state.copyWith(status: UpdateCheckStatus.downloadFailed);
+      return UpdateCheckStatus.downloadFailed;
     }
+  }
+
+  void cancelDownload() {
+    ref.read(updateRepositoryProvider).cancelDownload();
   }
 }
 
 final updateControllerProvider =
-    NotifierProvider<UpdateController, UpdateState>(UpdateController.new);
+    NotifierProvider<UpdateController, UpdateUiState>(UpdateController.new);

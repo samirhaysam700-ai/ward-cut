@@ -92,31 +92,19 @@
     }
   },
   "settingsTitle": "الإعدادات",
-  "updatesSectionTitle": "التحديثات من GitHub",
-  "currentVersionLabel": "الإصدار الحالي",
-  "autoCheckUpdatesLabel": "التحقق التلقائي عند فتح التطبيق",
-  "checkForUpdatesNow": "التحقق من التحديثات الآن",
-  "checkingForUpdates": "جاري البحث عن تحديثات على GitHub...",
-  "appUpToDate": "التطبيق محدّث لأحدث إصدار",
-  "updateAvailableTitle": "يتوفر تحديث جديد!",
-  "downloadAndInstall": "تحميل وتثبيت التحديث",
-  "downloadingUpdate": "جاري تحميل التحديث...",
-  "installPermissionNeeded": "يرجى تفعيل خيار السماح بتثبيت التطبيقات من هذا المصدر ثم الضغط على التثبيت مجدداً",
-  "updateCheckFailed": "تعذّر التحقق من التحديثات",
-  "noReleaseFound": "لا توجد إصدارات منشورة بعد أو المستودع خاص ويحتاج رمز دخول (Token)",
-  "githubRepoSettings": "إعدادات مستودع GitHub",
-  "githubRepoLabel": "المستودع (owner/repo)",
-  "githubTokenLabel": "رمز GitHub (اختياري للمستودع الخاص)",
-  "githubTokenHint": "ghp_... يُترك فارغاً إذا كان المستودع عاماً",
-  "settingsSaved": "تم حفظ الإعدادات",
-  "aboutSectionTitle": "حول التطبيق",
-  "aboutSigningNote": "التطبيق موقّع بمفتاح إصدار دائم ليقبل التحديثات المباشرة فوق النسخة الحالية بدون فقدان مشاريعك.",
-  "updateBannerAvailable": "يتوفر تحديث جديد ({tag}) — اضغط للتحديث",
-  "@updateBannerAvailable": {
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      }
-    }
-  }
+  "appVersionLabel": "إصدار التطبيق",
+  "checkForUpdates": "التحقق من التحديثات",
+  "appUpToDate": "أنت تستخدم أحدث إصدار",
+  "updateAvailableTitle": "يتوفر تحديث جديد",
+  "newVersionLabel": "الإصدار",
+  "updateNotesLabel": "ملاحظات التحديث",
+  "defaultUpdateNotes": "تحسينات في الأداء وإصلاحات عامة.",
+  "updateNow": "تحديث الآن",
+  "updateLater": "لاحقاً",
+  "downloadingUpdate": "جاري تنزيل التحديث...",
+  "updateCheckError": "تعذر التحقق من التحديث، تأكد من اتصالك بالإنترنت",
+  "updateDownloadError": "تعذر تنزيل التحديث، تأكد من اتصالك بالإنترنت وحاول مرة أخرى",
+  "installPermissionTitle": "تفعيل صلاحية التثبيت",
+  "installPermissionMessage": "لإتمام التثبيت، فعّل خيار السماح بتثبيت التطبيقات من هذا المصدر في صفحة الإعدادات التي فُتحت، ثم عُد واضغط تثبيت التحديث.",
+  "installUpdateNow": "تثبيت التحديث"
 }

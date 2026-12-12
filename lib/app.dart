@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'core/theme/ward_theme.dart';
 import 'features/editor/presentation/editor_screen.dart';
 import 'features/projects/presentation/projects_screen.dart';
+import 'features/settings/presentation/settings_screen.dart';
 import 'l10n/app_localizations.dart';
 
 final _router = GoRouter(
@@ -20,6 +21,10 @@ final _router = GoRouter(
         final projectId = state.pathParameters['projectId']!;
         return EditorScreen(projectId: projectId);
       },
+    ),
+    GoRoute(
+      path: '/settings',
+      builder: (context, state) => const SettingsScreen(),
     ),
   ],
 );

@@ -27,6 +27,9 @@ dependencies:
   gal: ^3.0.1
   share_plus: ^13.3.1
   flutter_foreground_task: ^11.0.2
+  http: ^1.7.0
+  package_info_plus: ^10.2.2
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:

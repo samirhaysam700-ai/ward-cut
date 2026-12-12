@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'models/ward_project.dart';
 
 class ActiveClipLookup {
@@ -12,30 +14,86 @@ class ActiveClipLookup {
   final int sourcePositionMs;
 }
 
+class ActiveTransitionLookup {
+  const ActiveTransitionLookup({
+    required this.leftClip,
+    required this.rightClip,
+    required this.spec,
+    required this.progress,
+    required this.easedProgress,
+  });
+
+  final ClipItem leftClip;
+  final ClipItem rightClip;
+  final TransitionSpec spec;
+  final double progress;
+  final double easedProgress;
+}
+
 class AudioMixMeterSample {
   const AudioMixMeterSample({
     required this.level,
     required this.isClipping,
   });
 
-  /// Normalized display meter level (0.0..1.0).
   final double level;
-
-  /// True when combined audio gain exceeds safe 0 dB headroom before limiter.
   final bool isClipping;
 }
 
 class TimelineOperations {
   static const int minClipDurationMs = 200;
+  static const int minTransitionDurationMs = 100;
+  static const int maxTransitionCapMs = 3000;
   static const double duckingGainFactor = 0.25;
+
+  /// Enforces the rule that a transition never exceeds half of the shorter
+  /// neighboring clip (and stays within 0.1s..3.0s).
+  static int maxAllowedTransitionMs(ClipItem leftClip, ClipItem rightClip) {
+    final shorter = math.min(
+      leftClip.effectiveDurationMs,
+      rightClip.effectiveDurationMs,
+    );
+    return math.min(maxTransitionCapMs, shorter ~/ 2);
+  }
 
   static List<ClipItem> _reflowMagnetic(List<ClipItem> clips) {
     var cursor = 0;
     final result = <ClipItem>[];
-    for (final clip in clips) {
-      final updated = clip.copyWith(timelineStartMs: cursor);
-      result.add(updated);
-      cursor = updated.timelineEndMs;
+    for (var i = 0; i < clips.length; i++) {
+      var clip = clips[i].copyWith(timelineStartMs: cursor);
+      final hasNext = i < clips.length - 1;
+
+      if (!hasNext) {
+        if (clip.transitionOut != null) {
+          clip = clip.copyWith(clearTransitionOut: true);
+        }
+        result.add(clip);
+        cursor = clip.timelineEndMs;
+      } else {
+        final nextClip = clips[i + 1];
+        var transition = clip.transitionOut;
+        var overlapMs = 0;
+
+        if (transition != null && transition.isActive) {
+          final maxDur = maxAllowedTransitionMs(clip, nextClip);
+          if (maxDur < minTransitionDurationMs) {
+            clip = clip.copyWith(clearTransitionOut: true);
+          } else {
+            final clamped = transition.durationMs.clamp(
+              minTransitionDurationMs,
+              maxDur,
+            );
+            if (clamped != transition.durationMs) {
+              transition = transition.copyWith(durationMs: clamped);
+              clip = clip.copyWith(transitionOut: transition);
+            }
+            overlapMs = clamped;
+          }
+        }
+
+        result.add(clip);
+        cursor = (clip.timelineEndMs - overlapMs).clamp(0, 36000000);
+      }
     }
     return result;
   }
@@ -176,18 +234,18 @@ class TimelineOperations {
         clampedStart + minClipDurationMs,
         clip.sourceDurationMs,
       );
-      final nextDur = ((clampedEnd - clampedStart) / clip.speed).round();
-      return clip.copyWith(
+      final nextClip = clip.copyWith(
         trimStartMs: clampedStart,
         trimEndMs: clampedEnd,
+      );
+      final nextDur = nextClip.effectiveDurationMs;
+      return nextClip.copyWith(
         fadeInMs: clip.fadeInMs.clamp(0, nextDur),
         fadeOutMs: clip.fadeOutMs.clamp(0, nextDur),
       );
     });
   }
 
-  /// Splits any video or audio clip containing [playheadTimelineMs].
-  /// Returns null if the split point is too close to either edge.
   static WardProject? splitClipAt(
     WardProject project, {
     required String clipId,
@@ -215,6 +273,7 @@ class TimelineOperations {
           sourceDurationMs: offsetInClipMs,
           trimStartMs: 0,
           trimEndMs: offsetInClipMs,
+          clearTransitionOut: true,
         );
         rightClip = clip.copyWith(
           id: newRightClipId,
@@ -224,18 +283,23 @@ class TimelineOperations {
           timelineStartMs: playheadTimelineMs,
         );
       } else {
-        final splitSourceMs =
-            clip.trimStartMs + (offsetInClipMs * clip.speed).round();
+        final splitSourceMs = clip.mapOutputOffsetToSourceMs(offsetInClipMs);
         if (splitSourceMs - clip.trimStartMs < minClipDurationMs ||
             clip.trimEndMs - splitSourceMs < minClipDurationMs) {
           return null;
         }
-        leftClip = clip.copyWith(trimEndMs: splitSourceMs, fadeOutMs: 0);
+        leftClip = clip.copyWith(
+          trimEndMs: splitSourceMs,
+          fadeOutMs: 0,
+          clearSpeedRamp: true,
+          clearTransitionOut: true,
+        );
         rightClip = clip.copyWith(
           id: newRightClipId,
           trimStartMs: splitSourceMs,
           timelineStartMs: playheadTimelineMs,
           fadeInMs: 0,
+          clearSpeedRamp: true,
         );
       }
 
@@ -281,6 +345,7 @@ class TimelineOperations {
       final copy = orig.copyWith(
         id: newClipId,
         timelineStartMs: orig.timelineEndMs,
+        clearTransitionOut: true,
       );
       clips.insert(index + 1, copy);
       final updatedTracks = project.tracks.map((t) {
@@ -321,6 +386,7 @@ class TimelineOperations {
       if (clip.isFreezeFrame) return clip;
       final updated = clip.copyWith(
         speed: clamped,
+        clearSpeedRamp: true,
         preservePitch: preservePitch ?? clip.preservePitch,
       );
       final maxFade = updated.effectiveDurationMs ~/ 2;
@@ -329,6 +395,97 @@ class TimelineOperations {
         fadeOutMs: updated.fadeOutMs.clamp(0, maxFade),
       );
     });
+  }
+
+  static WardProject setClipSpeedRamp(
+    WardProject project, {
+    required String clipId,
+    required SpeedRampCurve? curve,
+  }) {
+    return _mapClipById(project, clipId, (clip) {
+      if (clip.isFreezeFrame) return clip;
+      final updated = curve == null
+          ? clip.copyWith(clearSpeedRamp: true)
+          : clip.copyWith(speedRamp: curve);
+      final maxFade = updated.effectiveDurationMs ~/ 2;
+      return updated.copyWith(
+        fadeInMs: updated.fadeInMs.clamp(0, maxFade),
+        fadeOutMs: updated.fadeOutMs.clamp(0, maxFade),
+      );
+    });
+  }
+
+  static WardProject setClipSlowMotionMode(
+    WardProject project, {
+    required String clipId,
+    required SlowMotionMode mode,
+  }) {
+    return _mapClipById(
+      project,
+      clipId,
+      (clip) => clip.copyWith(slowMotionMode: mode),
+    );
+  }
+
+  /// Sets a transition between [leftClipId] and its immediately following clip,
+  /// automatically clamping duration to <= half of the shorter clip.
+  static WardProject setTransitionAfterClip(
+    WardProject project, {
+    required String leftClipId,
+    required TransitionSpec transition,
+  }) {
+    final clips = [...project.primaryClips];
+    final index = clips.indexWhere((c) => c.id == leftClipId);
+    if (index == -1 || index >= clips.length - 1) return project;
+
+    if (transition.type == TransitionType.none) {
+      clips[index] = clips[index].copyWith(clearTransitionOut: true);
+    } else {
+      final maxDur = maxAllowedTransitionMs(clips[index], clips[index + 1]);
+      if (maxDur < minTransitionDurationMs) {
+        clips[index] = clips[index].copyWith(clearTransitionOut: true);
+      } else {
+        final clamped = transition.copyWith(
+          durationMs: transition.durationMs.clamp(
+            minTransitionDurationMs,
+            maxDur,
+          ),
+        );
+        clips[index] = clips[index].copyWith(transitionOut: clamped);
+      }
+    }
+    return _replacePrimaryClips(project, clips);
+  }
+
+  /// Applies [transition] to every junction between adjacent video clips,
+  /// clamping each junction individually so no clip is over-consumed.
+  static WardProject applyTransitionToAll(
+    WardProject project,
+    TransitionSpec transition,
+  ) {
+    final clips = [...project.primaryClips];
+    if (clips.length < 2) return project;
+
+    for (var i = 0; i < clips.length - 1; i++) {
+      if (transition.type == TransitionType.none) {
+        clips[i] = clips[i].copyWith(clearTransitionOut: true);
+      } else {
+        final maxDur = maxAllowedTransitionMs(clips[i], clips[i + 1]);
+        if (maxDur >= minTransitionDurationMs) {
+          clips[i] = clips[i].copyWith(
+            transitionOut: transition.copyWith(
+              durationMs: transition.durationMs.clamp(
+                minTransitionDurationMs,
+                maxDur,
+              ),
+            ),
+          );
+        } else {
+          clips[i] = clips[i].copyWith(clearTransitionOut: true);
+        }
+      }
+    }
+    return _replacePrimaryClips(project, clips);
   }
 
   static WardProject setClipReversed(
@@ -385,10 +542,17 @@ class TimelineOperations {
         (clip.effectiveDurationMs - offsetInClip) >= minClipDurationMs;
 
     if (canSplit) {
-      final splitSourceMs =
-          clip.trimStartMs + (offsetInClip * clip.speed).round();
-      final left = clip.copyWith(trimEndMs: splitSourceMs);
-      final right = clip.copyWith(id: newRightClipId, trimStartMs: splitSourceMs);
+      final splitSourceMs = clip.mapOutputOffsetToSourceMs(offsetInClip);
+      final left = clip.copyWith(
+        trimEndMs: splitSourceMs,
+        clearSpeedRamp: true,
+        clearTransitionOut: true,
+      );
+      final right = clip.copyWith(
+        id: newRightClipId,
+        trimStartMs: splitSourceMs,
+        clearSpeedRamp: true,
+      );
       clips
         ..removeAt(index)
         ..insert(index, left)
@@ -528,6 +692,7 @@ class TimelineOperations {
       isAudioOnly: true,
       label: label,
       speed: videoClip.speed,
+      speedRamp: videoClip.speedRamp,
       preservePitch: videoClip.preservePitch,
       isReversed: videoClip.isReversed,
       volume: videoClip.volume,
@@ -562,23 +727,23 @@ class TimelineOperations {
     final clips = project.primaryClips;
     if (clips.isEmpty) return null;
     final clamped = timelineMs.clamp(0, project.totalDurationMs);
+
+    // During transition overlap, prefer incoming clip once past midpoint.
     for (var i = 0; i < clips.length; i++) {
       final clip = clips[i];
       final isLast = i == clips.length - 1;
+      final nextClip = !isLast ? clips[i + 1] : null;
+      final transition = clip.transitionOut;
+
+      var effectiveEnd = clip.timelineEndMs;
+      if (nextClip != null && transition != null && transition.isActive) {
+        effectiveEnd = nextClip.timelineStartMs + (transition.durationMs ~/ 2);
+      }
+
       if (clamped >= clip.timelineStartMs &&
-          (clamped < clip.timelineEndMs ||
-              (isLast && clamped <= clip.timelineEndMs))) {
+          (clamped < effectiveEnd || (isLast && clamped <= clip.timelineEndMs))) {
         final offset = clamped - clip.timelineStartMs;
-        final int sourcePos;
-        if (clip.isFreezeFrame) {
-          sourcePos = 0;
-        } else if (clip.isReversed) {
-          sourcePos = (clip.trimEndMs - (offset * clip.speed).round())
-              .clamp(clip.trimStartMs, clip.trimEndMs);
-        } else {
-          sourcePos = (clip.trimStartMs + (offset * clip.speed).round())
-              .clamp(clip.trimStartMs, clip.trimEndMs);
-        }
+        final sourcePos = clip.mapOutputOffsetToSourceMs(offset);
         return ActiveClipLookup(
           clip: clip,
           clipIndex: i,
@@ -586,10 +751,45 @@ class TimelineOperations {
         );
       }
     }
+
+    final last = clips.last;
+    return ActiveClipLookup(
+      clip: last,
+      clipIndex: clips.length - 1,
+      sourcePositionMs: last.mapOutputOffsetToSourceMs(
+        (clamped - last.timelineStartMs).clamp(0, last.effectiveDurationMs),
+      ),
+    );
+  }
+
+  /// Detects if [timelineMs] falls inside an active transition overlap zone.
+  static ActiveTransitionLookup? findActiveTransitionAt(
+    WardProject project,
+    int timelineMs,
+  ) {
+    final clips = project.primaryClips;
+    for (var i = 0; i < clips.length - 1; i++) {
+      final left = clips[i];
+      final right = clips[i + 1];
+      final spec = left.transitionOut;
+      if (spec == null || !spec.isActive) continue;
+
+      final startMs = right.timelineStartMs;
+      final endMs = startMs + spec.durationMs;
+      if (timelineMs >= startMs && timelineMs <= endMs) {
+        final rawT = ((timelineMs - startMs) / spec.durationMs).clamp(0.0, 1.0);
+        return ActiveTransitionLookup(
+          leftClip: left,
+          rightClip: right,
+          spec: spec,
+          progress: rawT,
+          easedProgress: spec.applyEasing(rawT),
+        );
+      }
+    }
     return null;
   }
 
-  /// Returns voiceover/speech active intervals `(startMs, endMs)` for ducking.
   static List<(int startMs, int endMs)> voiceDuckingIntervals(
     WardProject project,
   ) {
@@ -614,8 +814,6 @@ class TimelineOperations {
     return false;
   }
 
-  /// Computes combined real-time audio meter sample at [timelineMs] with
-  /// clipping detection (> 0 dB before soft limiter).
   static AudioMixMeterSample computeMixMeterAt(
     WardProject project,
     int timelineMs,

@@ -10,9 +10,12 @@ import '../../media_import/data/media_probe_service.dart';
 import '../../media_import/presentation/import_sheet.dart';
 import '../../rendering/presentation/export_progress_screen.dart';
 import '../../rendering/presentation/export_sheet.dart';
+import '../domain/models/ward_project.dart';
 import 'editor_controller.dart';
 import 'widgets/editor_bottom_toolbar.dart';
+import 'widgets/speed_ramp_editor.dart';
 import 'widgets/timeline_view.dart';
+import 'widgets/transition_picker_sheet.dart';
 import 'widgets/video_preview_panel.dart';
 
 class EditorScreen extends ConsumerStatefulWidget {
@@ -92,6 +95,50 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         SnackBar(content: Text(l10n.operationFailed)),
       );
     }
+  }
+
+  Future<void> _handleOpenSpeedRamp() async {
+    final clip = ref.read(editorControllerProvider)?.selectedClip;
+    if (clip == null || clip.isFreezeFrame) return;
+    ref.read(editorControllerProvider.notifier).setPlaying(false);
+
+    final result = await SpeedRampEditorSheet.show(context, clip: clip);
+    if (result == null || !mounted) return;
+    await ref.read(editorControllerProvider.notifier).setSelectedSpeedRamp(
+          result.curve,
+          slowMotionMode: result.slowMotionMode,
+        );
+  }
+
+  Future<void> _handleOpenTransitionJunction(
+    ClipItem leftClip,
+    ClipItem rightClip,
+  ) async {
+    ref.read(editorControllerProvider.notifier).setPlaying(false);
+    final result = await TransitionPickerSheet.show(
+      context,
+      leftClip: leftClip,
+      rightClip: rightClip,
+    );
+    if (result == null || !mounted) return;
+    final ctrl = ref.read(editorControllerProvider.notifier);
+    if (result.applyToAll) {
+      await ctrl.applyTransitionToAll(result.spec);
+    } else {
+      await ctrl.setTransitionAfterClip(leftClip.id, result.spec);
+    }
+  }
+
+  Future<void> _handleOpenTransitionFromToolbar() async {
+    final state = ref.read(editorControllerProvider);
+    if (state == null) return;
+    final clips = state.project.primaryClips;
+    if (clips.length < 2) return;
+    var leftIndex = clips.indexWhere((c) => c.id == state.selectedClipId);
+    if (leftIndex < 0 || leftIndex >= clips.length - 1) {
+      leftIndex = 0;
+    }
+    await _handleOpenTransitionJunction(clips[leftIndex], clips[leftIndex + 1]);
   }
 
   Future<void> _handleDetachAudio() async {
@@ -435,6 +482,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   },
                   onReorderVideoClips: controller.reorderVideoClips,
                   onMoveAudioClip: controller.moveAudioClip,
+                  onTapTransitionJunction: _handleOpenTransitionJunction,
                 ),
               ),
               // 4. Contextual Bottom Toolbar (Trim / Speed / Audio / Canvas)
@@ -462,8 +510,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                     preservePitch: preservePitch,
                   );
                 },
+                onOpenSpeedRamp: _handleOpenSpeedRamp,
                 onToggleReverse: controller.toggleSelectedReverse,
                 onFreezeFrame: _handleFreezeFrame,
+                onOpenTransition: _handleOpenTransitionFromToolbar,
                 onVolumeChanged: controller.setSelectedVolume,
                 onToggleMute: controller.toggleSelectedMute,
                 onFadeChanged: (fadeIn, fadeOut) {

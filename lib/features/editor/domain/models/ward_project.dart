@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 enum CanvasAspectRatio {
   original,
@@ -20,6 +21,59 @@ enum AudioRole {
   music,
   voiceover,
   sfx,
+}
+
+enum SlowMotionMode {
+  none,
+  frameBlend,
+  opticalFlow,
+}
+
+enum SpeedRampPreset {
+  custom,
+  montage,
+  bullet,
+  hero,
+  flashIn,
+  flashOut,
+}
+
+enum TransitionType {
+  none,
+  fade,
+  dissolve,
+  slideLeft,
+  slideRight,
+  slideUp,
+  slideDown,
+  push,
+  zoomIn,
+  zoomOut,
+  spin,
+  blur,
+  glitch,
+  wipe,
+  flash,
+  shake,
+  cube,
+  pageCurl,
+  mirror,
+  luma,
+  whipPan,
+}
+
+enum TransitionDirection {
+  left,
+  right,
+  up,
+  down,
+}
+
+enum TransitionEasing {
+  linear,
+  easeIn,
+  easeOut,
+  easeInOut,
 }
 
 enum SyncStatus {
@@ -49,16 +103,268 @@ enum ExportBitratePreset {
   final double multiplier;
 }
 
+class SpeedRampPoint {
+  const SpeedRampPoint({
+    required this.position,
+    required this.speed,
+  });
+
+  /// Normalized source position from 0.0 (start) to 1.0 (end).
+  final double position;
+
+  /// Speed multiplier at this point (0.1x to 10.0x).
+  final double speed;
+
+  SpeedRampPoint copyWith({double? position, double? speed}) {
+    return SpeedRampPoint(
+      position: (position ?? this.position).clamp(0.0, 1.0),
+      speed: (speed ?? this.speed).clamp(0.1, 10.0),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'position': position,
+        'speed': speed,
+      };
+
+  factory SpeedRampPoint.fromJson(Map<String, dynamic> json) => SpeedRampPoint(
+        position: ((json['position'] as num?) ?? 0.0).toDouble().clamp(0.0, 1.0),
+        speed: ((json['speed'] as num?) ?? 1.0).toDouble().clamp(0.1, 10.0),
+      );
+}
+
+class SpeedRampCurve {
+  const SpeedRampCurve({
+    this.preset = SpeedRampPreset.custom,
+    required this.points,
+  });
+
+  final SpeedRampPreset preset;
+  final List<SpeedRampPoint> points;
+
+  static SpeedRampCurve forPreset(SpeedRampPreset preset) {
+    return switch (preset) {
+      SpeedRampPreset.montage => const SpeedRampCurve(
+          preset: SpeedRampPreset.montage,
+          points: [
+            SpeedRampPoint(position: 0.0, speed: 3.5),
+            SpeedRampPoint(position: 0.35, speed: 0.45),
+            SpeedRampPoint(position: 0.65, speed: 0.45),
+            SpeedRampPoint(position: 1.0, speed: 3.2),
+          ],
+        ),
+      SpeedRampPreset.bullet => const SpeedRampCurve(
+          preset: SpeedRampPreset.bullet,
+          points: [
+            SpeedRampPoint(position: 0.0, speed: 4.5),
+            SpeedRampPoint(position: 0.3, speed: 0.25),
+            SpeedRampPoint(position: 0.7, speed: 0.25),
+            SpeedRampPoint(position: 1.0, speed: 4.0),
+          ],
+        ),
+      SpeedRampPreset.hero => const SpeedRampCurve(
+          preset: SpeedRampPreset.hero,
+          points: [
+            SpeedRampPoint(position: 0.0, speed: 2.5),
+            SpeedRampPoint(position: 0.25, speed: 0.35),
+            SpeedRampPoint(position: 0.6, speed: 0.35),
+            SpeedRampPoint(position: 0.85, speed: 5.0),
+            SpeedRampPoint(position: 1.0, speed: 2.0),
+          ],
+        ),
+      SpeedRampPreset.flashIn => const SpeedRampCurve(
+          preset: SpeedRampPreset.flashIn,
+          points: [
+            SpeedRampPoint(position: 0.0, speed: 5.5),
+            SpeedRampPoint(position: 0.25, speed: 1.2),
+            SpeedRampPoint(position: 1.0, speed: 1.0),
+          ],
+        ),
+      SpeedRampPreset.flashOut => const SpeedRampCurve(
+          preset: SpeedRampPreset.flashOut,
+          points: [
+            SpeedRampPoint(position: 0.0, speed: 1.0),
+            SpeedRampPoint(position: 0.75, speed: 1.2),
+            SpeedRampPoint(position: 1.0, speed: 5.5),
+          ],
+        ),
+      SpeedRampPreset.custom => const SpeedRampCurve(
+          preset: SpeedRampPreset.custom,
+          points: [
+            SpeedRampPoint(position: 0.0, speed: 1.0),
+            SpeedRampPoint(position: 0.5, speed: 1.0),
+            SpeedRampPoint(position: 1.0, speed: 1.0),
+          ],
+        ),
+    };
+  }
+
+  /// Cosine-smoothed speed evaluation at normalized source position [u] in [0, 1].
+  double evaluateSpeedAt(double u) {
+    if (points.isEmpty) return 1.0;
+    final sorted = [...points]
+      ..sort((a, b) => a.position.compareTo(b.position));
+    final clamped = u.clamp(0.0, 1.0);
+    if (clamped <= sorted.first.position) return sorted.first.speed;
+    if (clamped >= sorted.last.position) return sorted.last.speed;
+
+    for (var i = 0; i < sorted.length - 1; i++) {
+      final a = sorted[i];
+      final b = sorted[i + 1];
+      if (clamped >= a.position && clamped <= b.position) {
+        final span = b.position - a.position;
+        if (span <= 0.0001) return b.speed;
+        final rawT = ((clamped - a.position) / span).clamp(0.0, 1.0);
+        // Smooth cosine easing between ramp control points
+        final smoothT = (1.0 - math.cos(rawT * math.pi)) * 0.5;
+        return (a.speed + (b.speed - a.speed) * smoothT).clamp(0.1, 10.0);
+      }
+    }
+    return sorted.last.speed;
+  }
+
+  /// Computes exact resulting output duration by integrating dt / speed(u).
+  int computeOutputDurationMs(int sourceDurationMs, {int steps = 64}) {
+    if (sourceDurationMs <= 0) return 0;
+    final du = 1.0 / steps;
+    var integral = 0.0;
+    for (var i = 0; i < steps; i++) {
+      final uMid = (i + 0.5) * du;
+      integral += du / evaluateSpeedAt(uMid);
+    }
+    return (sourceDurationMs * integral).round().clamp(100, 36000000);
+  }
+
+  /// Maps an output timeline offset inside the clip to its exact source offset.
+  int mapOutputMsToSourceMs(
+    int localOutputMs,
+    int sourceDurationMs, {
+    int steps = 64,
+  }) {
+    if (sourceDurationMs <= 0 || localOutputMs <= 0) return 0;
+    final du = 1.0 / steps;
+    var accumOutMs = 0.0;
+    for (var i = 0; i < steps; i++) {
+      final uMid = (i + 0.5) * du;
+      final segOutMs = (sourceDurationMs * du) / evaluateSpeedAt(uMid);
+      if (accumOutMs + segOutMs >= localOutputMs) {
+        final frac = segOutMs > 0
+            ? ((localOutputMs - accumOutMs) / segOutMs).clamp(0.0, 1.0)
+            : 0.0;
+        final u = (i + frac) * du;
+        return (u * sourceDurationMs).round().clamp(0, sourceDurationMs);
+      }
+      accumOutMs += segOutMs;
+    }
+    return sourceDurationMs;
+  }
+
+  /// Evaluates instantaneous playback speed at [localOutputMs] for real-time preview.
+  double speedAtOutputMs(int localOutputMs, int sourceDurationMs) {
+    if (sourceDurationMs <= 0) return 1.0;
+    final srcMs = mapOutputMsToSourceMs(localOutputMs, sourceDurationMs);
+    return evaluateSpeedAt((srcMs / sourceDurationMs).clamp(0.0, 1.0));
+  }
+
+  SpeedRampCurve copyWith({
+    SpeedRampPreset? preset,
+    List<SpeedRampPoint>? points,
+  }) {
+    return SpeedRampCurve(
+      preset: preset ?? this.preset,
+      points: points ?? this.points,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'preset': preset.name,
+        'points': points.map((p) => p.toJson()).toList(),
+      };
+
+  factory SpeedRampCurve.fromJson(Map<String, dynamic> json) => SpeedRampCurve(
+        preset: SpeedRampPreset.values.firstWhere(
+          (p) => p.name == json['preset'],
+          orElse: () => SpeedRampPreset.custom,
+        ),
+        points: ((json['points'] as List?) ?? const [])
+            .map((p) => SpeedRampPoint.fromJson(
+                  Map<String, dynamic>.from(p as Map),
+                ))
+            .toList(),
+      );
+}
+
+class TransitionSpec {
+  const TransitionSpec({
+    this.type = TransitionType.none,
+    this.durationMs = 500,
+    this.direction = TransitionDirection.left,
+    this.easing = TransitionEasing.easeInOut,
+  });
+
+  final TransitionType type;
+  final int durationMs;
+  final TransitionDirection direction;
+  final TransitionEasing easing;
+
+  bool get isActive => type != TransitionType.none && durationMs >= 100;
+
+  double applyEasing(double t) {
+    final x = t.clamp(0.0, 1.0);
+    return switch (easing) {
+      TransitionEasing.linear => x,
+      TransitionEasing.easeIn => x * x,
+      TransitionEasing.easeOut => 1.0 - (1.0 - x) * (1.0 - x),
+      TransitionEasing.easeInOut =>
+        x < 0.5 ? 2 * x * x : 1 - math.pow(-2 * x + 2, 2) / 2,
+    };
+  }
+
+  TransitionSpec copyWith({
+    TransitionType? type,
+    int? durationMs,
+    TransitionDirection? direction,
+    TransitionEasing? easing,
+  }) {
+    return TransitionSpec(
+      type: type ?? this.type,
+      durationMs: (durationMs ?? this.durationMs).clamp(100, 3000),
+      direction: direction ?? this.direction,
+      easing: easing ?? this.easing,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': type.name,
+        'durationMs': durationMs,
+        'direction': direction.name,
+        'easing': easing.name,
+      };
+
+  factory TransitionSpec.fromJson(Map<String, dynamic> json) => TransitionSpec(
+        type: TransitionType.values.firstWhere(
+          (t) => t.name == json['type'],
+          orElse: () => TransitionType.none,
+        ),
+        durationMs: ((json['durationMs'] as int?) ?? 500).clamp(100, 3000),
+        direction: TransitionDirection.values.firstWhere(
+          (d) => d.name == json['direction'],
+          orElse: () => TransitionDirection.left,
+        ),
+        easing: TransitionEasing.values.firstWhere(
+          (e) => e.name == json['easing'],
+          orElse: () => TransitionEasing.easeInOut,
+        ),
+      );
+}
+
 class VolumeAutomationPoint {
   const VolumeAutomationPoint({
     required this.timeMs,
     required this.volume,
   });
 
-  /// Offset from the start of the clip in milliseconds.
   final int timeMs;
-
-  /// Volume multiplier from 0.0 (0%) to 2.0 (200%).
   final double volume;
 
   VolumeAutomationPoint copyWith({int? timeMs, double? volume}) {
@@ -161,9 +467,12 @@ class ClipItem {
     this.isAudioOnly = false,
     this.label,
     this.speed = 1.0,
+    this.speedRamp,
+    this.slowMotionMode = SlowMotionMode.none,
     this.preservePitch = true,
     this.isReversed = false,
     this.isFreezeFrame = false,
+    this.transitionOut,
     this.volume = 1.0,
     this.isMuted = false,
     this.fadeInMs = 0,
@@ -193,28 +502,41 @@ class ClipItem {
   final bool isAudioOnly;
   final String? label;
 
-  /// Playback speed from 0.1x to 10.0x.
+  /// Constant playback speed (0.1x..10.0x) when [speedRamp] is null.
   final double speed;
+
+  /// Optional variable speed curve inside the clip.
+  final SpeedRampCurve? speedRamp;
+
+  /// Frame interpolation quality for slow motion (< 1.0x).
+  final SlowMotionMode slowMotionMode;
+
   final bool preservePitch;
   final bool isReversed;
   final bool isFreezeFrame;
 
-  /// Audio gain from 0.0 (0%) to 2.0 (200%).
+  /// Transition between this clip and the following clip on the video track.
+  final TransitionSpec? transitionOut;
+
   final double volume;
   final bool isMuted;
   final int fadeInMs;
   final int fadeOutMs;
-
-  /// Normalized audio amplitude peaks (0.0..1.0) across the source clip.
   final List<double> waveformPeaks;
-
-  /// Keyframed volume automation points relative to the clip start.
   final List<VolumeAutomationPoint> volumePoints;
   final AudioRole audioRole;
   final bool duckingEnabled;
-
   final List<EffectNode> effects;
   final List<Keyframe> keyframes;
+
+  bool get hasSpeedRamp => speedRamp != null && speedRamp!.points.length >= 2;
+
+  bool get hasSlowMotionSegment {
+    if (hasSpeedRamp) {
+      return speedRamp!.points.any((p) => p.speed < 0.98);
+    }
+    return speed < 0.98;
+  }
 
   int get trimmedSourceMs => (trimEndMs - trimStartMs).clamp(0, sourceDurationMs);
 
@@ -222,11 +544,37 @@ class ClipItem {
     if (isFreezeFrame) {
       return trimmedSourceMs.clamp(200, 60000);
     }
+    if (hasSpeedRamp) {
+      return speedRamp!.computeOutputDurationMs(trimmedSourceMs);
+    }
     final safeSpeed = speed.clamp(0.1, 10.0);
     return (trimmedSourceMs / safeSpeed).round().clamp(100, 36000000);
   }
 
   int get timelineEndMs => timelineStartMs + effectiveDurationMs;
+
+  double instantaneousSpeedAtOutputMs(int localOutputMs) {
+    if (hasSpeedRamp) {
+      return speedRamp!.speedAtOutputMs(localOutputMs, trimmedSourceMs);
+    }
+    return speed.clamp(0.1, 10.0);
+  }
+
+  int mapOutputOffsetToSourceMs(int localOutputMs) {
+    if (isFreezeFrame) return 0;
+    final int relativeSourceMs;
+    if (hasSpeedRamp) {
+      relativeSourceMs =
+          speedRamp!.mapOutputMsToSourceMs(localOutputMs, trimmedSourceMs);
+    } else {
+      relativeSourceMs =
+          (localOutputMs * speed).round().clamp(0, trimmedSourceMs);
+    }
+    if (isReversed) {
+      return (trimEndMs - relativeSourceMs).clamp(trimStartMs, trimEndMs);
+    }
+    return (trimStartMs + relativeSourceMs).clamp(trimStartMs, trimEndMs);
+  }
 
   String get playbackPath {
     if (isReversed &&
@@ -242,8 +590,6 @@ class ClipItem {
 
   bool get usesProxy => proxyPath != null && proxyPath!.isNotEmpty;
 
-  /// Evaluates effective audio gain (0.0..2.0) at [localClipMs] accounting for
-  /// mute, base volume, volume automation points, and fade-in / fade-out.
   double effectiveVolumeAtMs(int localClipMs) {
     if (isMuted || isFreezeFrame || !hasAudio) return 0.0;
     final dur = effectiveDurationMs;
@@ -282,12 +628,9 @@ class ClipItem {
     return gain.clamp(0.0, 2.0);
   }
 
-  /// Samples the normalized waveform amplitude (0.0..1.0) at [localClipMs].
   double waveformAmplitudeAtMs(int localClipMs) {
     if (waveformPeaks.isEmpty || sourceDurationMs <= 0) return 0.35;
-    final sourcePos = isReversed
-        ? (trimEndMs - (localClipMs * speed).round())
-        : (trimStartMs + (localClipMs * speed).round());
+    final sourcePos = mapOutputOffsetToSourceMs(localClipMs);
     final frac = (sourcePos / sourceDurationMs).clamp(0.0, 0.9999);
     final idx = (frac * waveformPeaks.length).floor().clamp(
           0,
@@ -316,9 +659,14 @@ class ClipItem {
     bool? isAudioOnly,
     String? label,
     double? speed,
+    SpeedRampCurve? speedRamp,
+    bool clearSpeedRamp = false,
+    SlowMotionMode? slowMotionMode,
     bool? preservePitch,
     bool? isReversed,
     bool? isFreezeFrame,
+    TransitionSpec? transitionOut,
+    bool clearTransitionOut = false,
     double? volume,
     bool? isMuted,
     int? fadeInMs,
@@ -350,9 +698,13 @@ class ClipItem {
       isAudioOnly: isAudioOnly ?? this.isAudioOnly,
       label: label ?? this.label,
       speed: speed ?? this.speed,
+      speedRamp: clearSpeedRamp ? null : (speedRamp ?? this.speedRamp),
+      slowMotionMode: slowMotionMode ?? this.slowMotionMode,
       preservePitch: preservePitch ?? this.preservePitch,
       isReversed: isReversed ?? this.isReversed,
       isFreezeFrame: isFreezeFrame ?? this.isFreezeFrame,
+      transitionOut:
+          clearTransitionOut ? null : (transitionOut ?? this.transitionOut),
       volume: volume ?? this.volume,
       isMuted: isMuted ?? this.isMuted,
       fadeInMs: fadeInMs ?? this.fadeInMs,
@@ -384,9 +736,12 @@ class ClipItem {
         'isAudioOnly': isAudioOnly,
         'label': label,
         'speed': speed,
+        'speedRamp': speedRamp?.toJson(),
+        'slowMotionMode': slowMotionMode.name,
         'preservePitch': preservePitch,
         'isReversed': isReversed,
         'isFreezeFrame': isFreezeFrame,
+        'transitionOut': transitionOut?.toJson(),
         'volume': volume,
         'isMuted': isMuted,
         'fadeInMs': fadeInMs,
@@ -419,9 +774,23 @@ class ClipItem {
         isAudioOnly: (json['isAudioOnly'] as bool?) ?? false,
         label: json['label'] as String?,
         speed: ((json['speed'] as num?) ?? 1.0).toDouble().clamp(0.1, 10.0),
+        speedRamp: json['speedRamp'] is Map
+            ? SpeedRampCurve.fromJson(
+                Map<String, dynamic>.from(json['speedRamp'] as Map),
+              )
+            : null,
+        slowMotionMode: SlowMotionMode.values.firstWhere(
+          (m) => m.name == json['slowMotionMode'],
+          orElse: () => SlowMotionMode.none,
+        ),
         preservePitch: (json['preservePitch'] as bool?) ?? true,
         isReversed: (json['isReversed'] as bool?) ?? false,
         isFreezeFrame: (json['isFreezeFrame'] as bool?) ?? false,
+        transitionOut: json['transitionOut'] is Map
+            ? TransitionSpec.fromJson(
+                Map<String, dynamic>.from(json['transitionOut'] as Map),
+              )
+            : null,
         volume: ((json['volume'] as num?) ?? 1.0).toDouble().clamp(0.0, 2.0),
         isMuted: (json['isMuted'] as bool?) ?? false,
         fadeInMs: (json['fadeInMs'] as int?) ?? 0,

@@ -154,5 +154,58 @@ void main() {
       expect(project.allAudioClips.first.id, 'aud1');
       expect(project.allAudioClips.first.timelineStartMs, 0);
     });
+
+    test('enforces transition max <= half of shorter clip and recalculates on trim', () {
+      var project = WardProject.empty(id: 'p-trans', name: 'انتقالات');
+      project = TimelineOperations.addVideoClip(project, sampleClip('c1', 2000));
+      project = TimelineOperations.addVideoClip(project, sampleClip('c2', 6000));
+
+      // User requests 2.5s transition, but shorter clip is 2.0s -> auto-clamped to 1.0s!
+      project = TimelineOperations.setTransitionAfterClip(
+        project,
+        leftClipId: 'c1',
+        transition: const TransitionSpec(
+          type: TransitionType.zoomIn,
+          durationMs: 2500,
+        ),
+      );
+      expect(project.primaryClips[0].transitionOut?.durationMs, 1000);
+      expect(project.primaryClips[1].timelineStartMs, 1000);
+      expect(project.totalDurationMs, 7000);
+
+      // Active transition lookup at midpoint (1500ms) -> progress 0.5
+      final active = TimelineOperations.findActiveTransitionAt(project, 1500);
+      expect(active, isNotNull);
+      expect(active!.spec.type, TransitionType.zoomIn);
+      expect(active.progress, closeTo(0.5, 0.01));
+
+      // Trimming c1 shorter to 800ms auto-clamps transition down to 400ms
+      project = TimelineOperations.trimClip(
+        project,
+        clipId: 'c1',
+        newTrimStartMs: 0,
+        newTrimEndMs: 800,
+      );
+      expect(project.primaryClips[0].transitionOut?.durationMs, 400);
+    });
+
+    test('SpeedRampCurve computes realistic duration and serializes cleanly', () {
+      var project = WardProject.empty(id: 'p-ramp', name: 'منحنى سرعة');
+      project = TimelineOperations.addVideoClip(project, sampleClip('c1', 6000));
+
+      final flashIn = SpeedRampCurve.forPreset(SpeedRampPreset.flashIn);
+      project = TimelineOperations.setClipSpeedRamp(
+        project,
+        clipId: 'c1',
+        curve: flashIn,
+      );
+      // Flash In starts very fast (5.5x) so resulting duration must be shorter than 6000ms
+      expect(project.primaryClips[0].effectiveDurationMs, lessThan(6000));
+      expect(project.primaryClips[0].effectiveDurationMs, greaterThan(1500));
+
+      final roundTrip = WardProject.fromJsonString(project.toJsonString());
+      expect(roundTrip.primaryClips[0].hasSpeedRamp, isTrue);
+      expect(roundTrip.primaryClips[0].speedRamp!.preset, SpeedRampPreset.flashIn);
+    });
   });
 }

@@ -299,6 +299,64 @@ class EditorController extends Notifier<EditorState?> {
     await _commitProjectEdit(updated, selectClipId: clipId);
   }
 
+  Future<void> setSelectedSpeedRamp(
+    SpeedRampCurve? curve, {
+    SlowMotionMode? slowMotionMode,
+  }) async {
+    final current = state;
+    final clipId = current?.selectedClipId;
+    if (current == null || clipId == null) return;
+    var updated = TimelineOperations.setClipSpeedRamp(
+      current.project,
+      clipId: clipId,
+      curve: curve,
+    );
+    if (slowMotionMode != null) {
+      updated = TimelineOperations.setClipSlowMotionMode(
+        updated,
+        clipId: clipId,
+        mode: slowMotionMode,
+      );
+    }
+    await _commitProjectEdit(updated, selectClipId: clipId);
+  }
+
+  Future<void> setSelectedSlowMotionMode(SlowMotionMode mode) async {
+    final current = state;
+    final clipId = current?.selectedClipId;
+    if (current == null || clipId == null) return;
+    final updated = TimelineOperations.setClipSlowMotionMode(
+      current.project,
+      clipId: clipId,
+      mode: mode,
+    );
+    await _commitProjectEdit(updated, selectClipId: clipId);
+  }
+
+  Future<void> setTransitionAfterClip(
+    String leftClipId,
+    TransitionSpec spec,
+  ) async {
+    final current = state;
+    if (current == null) return;
+    final updated = TimelineOperations.setTransitionAfterClip(
+      current.project,
+      leftClipId: leftClipId,
+      transition: spec,
+    );
+    await _commitProjectEdit(updated, selectClipId: leftClipId);
+  }
+
+  Future<void> applyTransitionToAll(TransitionSpec spec) async {
+    final current = state;
+    if (current == null) return;
+    final updated = TimelineOperations.applyTransitionToAll(
+      current.project,
+      spec,
+    );
+    await _commitProjectEdit(updated);
+  }
+
   Future<void> toggleSelectedReverse() async {
     final current = state;
     final clip = current?.selectedClip;

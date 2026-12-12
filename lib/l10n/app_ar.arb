@@ -132,5 +132,19 @@
   "soundEffectsLabel": "مؤثرات صوتية",
   "microphonePermissionNeeded": "يرجى السماح بصلاحية الميكروفون لتسجيل التعليق الصوتي",
   "processingMedia": "جاري معالجة المقطع...",
-  "operationFailed": "تعذّر تنفيذ العملية، حاول مرة أخرى"
+  "operationFailed": "تعذّر تنفيذ العملية، حاول مرة أخرى",
+  "toolTransition": "انتقال",
+  "speedRampTitle": "منحنى السرعة",
+  "resultingDurationLabel": "المدة الناتجة",
+  "addRampPointLabel": "إضافة نقطة",
+  "resetSpeedLabel": "إلغاء المنحنى",
+  "smoothSlowMoTitle": "جودة الحركة البطيئة السلسة",
+  "slowMoOff": "عادي",
+  "slowMoFastBlend": "سريع (مزج إطارات)",
+  "slowMoHighOptical": "عالي (تدفق بصري)",
+  "transitionsTitle": "الانتقالات",
+  "transitionDurationLabel": "مدة الانتقال",
+  "maxLabel": "الحد الأقصى",
+  "applyLabel": "تطبيق",
+  "applyToAllLabel": "تطبيق على الكل"
 }

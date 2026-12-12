@@ -19,8 +19,10 @@ class EditorBottomToolbar extends StatelessWidget {
     required this.onTrimChanged,
     required this.onCanvasChanged,
     required this.onSpeedChanged,
+    required this.onOpenSpeedRamp,
     required this.onToggleReverse,
     required this.onFreezeFrame,
+    required this.onOpenTransition,
     required this.onVolumeChanged,
     required this.onToggleMute,
     required this.onFadeChanged,
@@ -42,8 +44,10 @@ class EditorBottomToolbar extends StatelessWidget {
   final void Function(int newStartMs, int newEndMs) onTrimChanged;
   final ValueChanged<CanvasAspectRatio> onCanvasChanged;
   final void Function(double speed, bool preservePitch) onSpeedChanged;
+  final VoidCallback onOpenSpeedRamp;
   final VoidCallback onToggleReverse;
   final VoidCallback onFreezeFrame;
+  final VoidCallback onOpenTransition;
   final ValueChanged<double> onVolumeChanged;
   final VoidCallback onToggleMute;
   final void Function(int? fadeInMs, int? fadeOutMs) onFadeChanged;
@@ -78,6 +82,7 @@ class EditorBottomToolbar extends StatelessWidget {
                 clip: state.selectedClip,
                 onClose: () => onSelectTool(EditorTool.none),
                 onSpeedChanged: onSpeedChanged,
+                onOpenSpeedRamp: onOpenSpeedRamp,
                 onToggleReverse: onToggleReverse,
                 onFreezeFrame: onFreezeFrame,
               ),
@@ -106,11 +111,13 @@ class EditorBottomToolbar extends StatelessWidget {
             EditorTool.none => _MainToolbar(
                 key: const ValueKey('main_bar'),
                 hasSelection: state.selectedClip != null,
+                hasTransitionJunction: state.project.primaryClips.length >= 2,
                 onAddClip: onAddClip,
                 onOpenTrim: () => onSelectTool(EditorTool.trim),
                 onSplit: onSplit,
                 onOpenSpeed: () => onSelectTool(EditorTool.speed),
                 onOpenAudio: () => onSelectTool(EditorTool.audio),
+                onOpenTransition: onOpenTransition,
                 onOpenCanvas: () => onSelectTool(EditorTool.canvas),
                 onDuplicate: onDuplicate,
                 onDelete: onDelete,
@@ -126,22 +133,26 @@ class _MainToolbar extends StatelessWidget {
   const _MainToolbar({
     super.key,
     required this.hasSelection,
+    required this.hasTransitionJunction,
     required this.onAddClip,
     required this.onOpenTrim,
     required this.onSplit,
     required this.onOpenSpeed,
     required this.onOpenAudio,
+    required this.onOpenTransition,
     required this.onOpenCanvas,
     required this.onDuplicate,
     required this.onDelete,
   });
 
   final bool hasSelection;
+  final bool hasTransitionJunction;
   final VoidCallback onAddClip;
   final VoidCallback onOpenTrim;
   final VoidCallback onSplit;
   final VoidCallback onOpenSpeed;
   final VoidCallback onOpenAudio;
+  final VoidCallback onOpenTransition;
   final VoidCallback onOpenCanvas;
   final VoidCallback onDuplicate;
   final VoidCallback onDelete;
@@ -183,6 +194,12 @@ class _MainToolbar extends StatelessWidget {
             icon: Icons.graphic_eq_rounded,
             label: l10n.toolAudio,
             onTap: onOpenAudio,
+          ),
+          _ToolButton(
+            icon: Icons.auto_awesome_motion_rounded,
+            label: l10n.toolTransition,
+            enabled: hasTransitionJunction,
+            onTap: onOpenTransition,
           ),
           _ToolButton(
             icon: Icons.aspect_ratio_rounded,
@@ -266,6 +283,7 @@ class _SpeedSubToolbar extends StatefulWidget {
     required this.clip,
     required this.onClose,
     required this.onSpeedChanged,
+    required this.onOpenSpeedRamp,
     required this.onToggleReverse,
     required this.onFreezeFrame,
   });
@@ -273,6 +291,7 @@ class _SpeedSubToolbar extends StatefulWidget {
   final ClipItem? clip;
   final VoidCallback onClose;
   final void Function(double speed, bool preservePitch) onSpeedChanged;
+  final VoidCallback onOpenSpeedRamp;
   final VoidCallback onToggleReverse;
   final VoidCallback onFreezeFrame;
 
@@ -369,6 +388,26 @@ class _SpeedSubToolbarState extends State<_SpeedSubToolbar> {
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
+                if (!clip.isFreezeFrame)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 6),
+                    child: ActionChip(
+                      avatar: const Icon(
+                        Icons.show_chart_rounded,
+                        size: 15,
+                        color: WardTheme.accent,
+                      ),
+                      label: Text(l10n.speedRampTitle),
+                      backgroundColor: clip.hasSpeedRamp
+                          ? WardTheme.accentSoft
+                          : WardTheme.surfaceElevated,
+                      labelStyle: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      onPressed: widget.onOpenSpeedRamp,
+                    ),
+                  ),
                 if (!clip.isFreezeFrame)
                   for (final p in presets)
                     Padding(

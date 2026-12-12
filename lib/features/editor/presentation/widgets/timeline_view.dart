@@ -22,6 +22,7 @@ class TimelineView extends StatefulWidget {
     required this.onTrimClip,
     required this.onReorderVideoClips,
     required this.onMoveAudioClip,
+    required this.onTapTransitionJunction,
   });
 
   final WardProject project;
@@ -36,6 +37,8 @@ class TimelineView extends StatefulWidget {
       onTrimClip;
   final void Function(int oldIndex, int newIndex) onReorderVideoClips;
   final void Function(String clipId, int newStartMs) onMoveAudioClip;
+  final void Function(ClipItem leftClip, ClipItem rightClip)
+      onTapTransitionJunction;
 
   @override
   State<TimelineView> createState() => _TimelineViewState();
@@ -195,81 +198,111 @@ class _TimelineViewState extends State<TimelineView> {
                                         ),
                                       )
                                     : Row(
-                                        children: List.generate(
-                                          videoClips.length,
-                                          (index) {
-                                            final clip = videoClips[index];
-                                            final width =
-                                                ((clip.effectiveDurationMs /
-                                                            1000.0) *
-                                                        pps)
-                                                    .clamp(32.0, 20000.0);
-                                            final isSelected =
-                                                clip.id == widget.selectedClipId;
-                                            return DragTarget<int>(
-                                              onAcceptWithDetails: (details) {
-                                                HapticFeedback.mediumImpact();
-                                                widget.onReorderVideoClips(
-                                                  details.data,
-                                                  index > details.data
-                                                      ? index + 1
-                                                      : index,
-                                                );
-                                              },
-                                              builder: (ctx, cand, _) {
-                                                final tile = _TimelineClipTile(
-                                                  key: ValueKey(clip.id),
-                                                  clip: clip,
-                                                  width: width,
-                                                  pixelsPerSecond: pps,
-                                                  isSelected: isSelected,
-                                                  highlightDrop: cand.isNotEmpty,
-                                                  onTap: () {
+                                        children: [
+                                          for (var index = 0;
+                                              index < videoClips.length;
+                                              index++) ...[
+                                            Builder(
+                                              builder: (ctx) {
+                                                final clip = videoClips[index];
+                                                final width =
+                                                    ((clip.effectiveDurationMs /
+                                                                1000.0) *
+                                                            pps)
+                                                        .clamp(32.0, 20000.0);
+                                                final isSelected = clip.id ==
+                                                    widget.selectedClipId;
+                                                return DragTarget<int>(
+                                                  onAcceptWithDetails:
+                                                      (details) {
                                                     HapticFeedback
-                                                        .selectionClick();
-                                                    widget.onSelectClip(clip.id);
+                                                        .mediumImpact();
+                                                    widget.onReorderVideoClips(
+                                                      details.data,
+                                                      index > details.data
+                                                          ? index + 1
+                                                          : index,
+                                                    );
                                                   },
-                                                  onTrimEndCommitted:
-                                                      (newStart, newEnd) {
-                                                    HapticFeedback
-                                                        .selectionClick();
-                                                    widget.onTrimClip(
-                                                      clip.id,
-                                                      newStart,
-                                                      newEnd,
+                                                  builder: (ctx, cand, _) {
+                                                    final tile =
+                                                        _TimelineClipTile(
+                                                      key: ValueKey(clip.id),
+                                                      clip: clip,
+                                                      width: width,
+                                                      pixelsPerSecond: pps,
+                                                      isSelected: isSelected,
+                                                      highlightDrop:
+                                                          cand.isNotEmpty,
+                                                      onTap: () {
+                                                        HapticFeedback
+                                                            .selectionClick();
+                                                        widget.onSelectClip(
+                                                          clip.id,
+                                                        );
+                                                      },
+                                                      onTrimEndCommitted:
+                                                          (newStart, newEnd) {
+                                                        HapticFeedback
+                                                            .selectionClick();
+                                                        widget.onTrimClip(
+                                                          clip.id,
+                                                          newStart,
+                                                          newEnd,
+                                                        );
+                                                      },
+                                                    );
+
+                                                    return LongPressDraggable<
+                                                        int>(
+                                                      data: index,
+                                                      onDragStarted: () =>
+                                                          HapticFeedback
+                                                              .mediumImpact(),
+                                                      feedback: Opacity(
+                                                        opacity: 0.85,
+                                                        child: Material(
+                                                          color: Colors
+                                                              .transparent,
+                                                          child: SizedBox(
+                                                            width: width.clamp(
+                                                              64.0,
+                                                              160.0,
+                                                            ),
+                                                            height: 58,
+                                                            child: tile,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      childWhenDragging:
+                                                          Opacity(
+                                                        opacity: 0.35,
+                                                        child: tile,
+                                                      ),
+                                                      child: tile,
                                                     );
                                                   },
                                                 );
-
-                                                return LongPressDraggable<int>(
-                                                  data: index,
-                                                  onDragStarted: () =>
-                                                      HapticFeedback
-                                                          .mediumImpact(),
-                                                  feedback: Opacity(
-                                                    opacity: 0.85,
-                                                    child: Material(
-                                                      color: Colors.transparent,
-                                                      child: SizedBox(
-                                                        width: width.clamp(
-                                                          64.0,
-                                                          160.0,
-                                                        ),
-                                                        height: 58,
-                                                        child: tile,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  childWhenDragging: Opacity(
-                                                    opacity: 0.35,
-                                                    child: tile,
-                                                  ),
-                                                  child: tile,
-                                                );
                                               },
-                                            );
-                                          },
-                                        ),
+                                            ),
+                                            if (index < videoClips.length - 1)
+                                              _TransitionJunctionButton(
+                                                hasTransition: videoClips[index]
+                                                        .transitionOut
+                                                        ?.isActive ??
+                                                    false,
+                                                onTap: () {
+                                                  HapticFeedback
+                                                      .selectionClick();
+                                                  widget
+                                                      .onTapTransitionJunction(
+                                                    videoClips[index],
+                                                    videoClips[index + 1],
+                                                  );
+                                                },
+                                              ),
+                                          ],
+                                        ],
                                       ),
                               ),
                               // Independent Audio Tracks (Detached audio, Music, Voiceover, SFX)
@@ -455,14 +488,18 @@ class _TimelineClipTileState extends State<_TimelineClipTile> {
                   ),
                 ),
               ),
-            // Status badges (speed / reverse / freeze / mute)
+            // Status badges (speed / ramp / slow-mo / reverse / freeze / mute)
             Positioned(
               top: 3,
               left: 6,
               child: Row(
                 children: [
-                  if ((clip.speed - 1.0).abs() > 0.02)
+                  if (clip.hasSpeedRamp)
+                    const _ClipMiniBadge('RAMP')
+                  else if ((clip.speed - 1.0).abs() > 0.02)
                     _ClipMiniBadge('${clip.speed.toStringAsFixed(1)}x'),
+                  if (clip.slowMotionMode != SlowMotionMode.none)
+                    const _ClipMiniBadge('SLOW+'),
                   if (clip.isReversed) const _ClipMiniBadge('REV'),
                   if (clip.isFreezeFrame) const _ClipMiniBadge('FREEZE'),
                   if (clip.isMuted) const _ClipMiniBadge('MUTE'),
@@ -650,6 +687,42 @@ class _AudioTrackClipTileState extends State<_AudioTrackClipTile> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TransitionJunctionButton extends StatelessWidget {
+  const _TransitionJunctionButton({
+    required this.hasTransition,
+    required this.onTap,
+  });
+
+  final bool hasTransition;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        width: 24,
+        height: 24,
+        margin: const EdgeInsets.symmetric(horizontal: 2),
+        decoration: BoxDecoration(
+          color: hasTransition ? WardTheme.accent : WardTheme.surfaceElevated,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: hasTransition ? Colors.white : WardTheme.border,
+            width: 1.2,
+          ),
+        ),
+        child: Icon(
+          hasTransition ? Icons.auto_awesome_rounded : Icons.compare_arrows_rounded,
+          size: 14,
+          color: hasTransition ? Colors.white : WardTheme.textSecondary,
         ),
       ),
     );

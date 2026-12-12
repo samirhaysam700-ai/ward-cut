@@ -260,5 +260,84 @@ void main() {
       expect(result.filterComplex, contains('amix=inputs=3'));
       expect(result.filterComplex, contains('alimiter=limit=0.95'));
     });
+
+    test('renders Speed Ramp piecewise graph and both Slow Motion interpolation modes', () {
+      final rampClip = makeClip(id: 'r1', path: '/tmp/ramp.mp4', trimEndMs: 8000)
+          .copyWith(
+            speedRamp: SpeedRampCurve.forPreset(SpeedRampPreset.montage),
+            slowMotionMode: SlowMotionMode.frameBlend,
+          );
+      final resBlend = builder.buildExportCommand(
+        project: makeProject([rampClip]),
+        settings: const ExportSettings(fps: 60),
+        outputPath: '/tmp/ramp_blend.mp4',
+      );
+      expect(resBlend.filterComplex, contains('split=8'));
+      expect(resBlend.filterComplex, contains('tblend=all_mode=average'));
+
+      final opticalClip = makeClip(id: 'o1', path: '/tmp/slow.mp4', trimEndMs: 4000)
+          .copyWith(speed: 0.5, slowMotionMode: SlowMotionMode.opticalFlow);
+      final resOptical = builder.buildExportCommand(
+        project: makeProject([opticalClip]),
+        settings: const ExportSettings(fps: 60),
+        outputPath: '/tmp/optical.mp4',
+      );
+      expect(resOptical.filterComplex, contains('minterpolate=fps=60:mi_mode=mci'));
+    });
+
+    test('maps all 20 transitions and builds exact xfade + acrossfade graph', () {
+      final activeTypes = TransitionType.values
+          .where((t) => t != TransitionType.none)
+          .toList();
+      expect(activeTypes.length, greaterThanOrEqualTo(20));
+
+      for (final t in activeTypes) {
+        final name = FfmpegFilterGraphBuilder.resolveXfadeName(
+          TransitionSpec(type: t, durationMs: 500),
+        );
+        expect(name, isNotEmpty);
+      }
+
+      var project = makeProject([
+        makeClip(id: 'c1', path: '/tmp/c1.mp4', trimEndMs: 4000),
+        makeClip(id: 'c2', path: '/tmp/c2.mp4', trimEndMs: 5000),
+        makeClip(id: 'c3', path: '/tmp/c3.mp4', trimEndMs: 4000),
+      ]);
+      project = TimelineOperations.setTransitionAfterClip(
+        project,
+        leftClipId: 'c1',
+        transition: const TransitionSpec(
+          type: TransitionType.slideLeft,
+          durationMs: 1000,
+        ),
+      );
+      project = TimelineOperations.setTransitionAfterClip(
+        project,
+        leftClipId: 'c2',
+        transition: const TransitionSpec(
+          type: TransitionType.flash,
+          durationMs: 500,
+        ),
+      );
+
+      final result = builder.buildExportCommand(
+        project: project,
+        settings: const ExportSettings(),
+        outputPath: '/tmp/trans_out.mp4',
+      );
+
+      // Total duration: 4000 + 5000 - 1000 + 4000 - 500 = 11500ms
+      expect(result.expectedDurationMs, 11500);
+      expect(
+        result.filterComplex,
+        contains('xfade=transition=slideleft:duration=1.000:offset=3.000'),
+      );
+      expect(
+        result.filterComplex,
+        contains('xfade=transition=fadewhite:duration=0.500:offset=7.500'),
+      );
+      expect(result.filterComplex, contains('acrossfade=d=1.000'));
+      expect(result.filterComplex, contains('acrossfade=d=0.500'));
+    });
   });
 }

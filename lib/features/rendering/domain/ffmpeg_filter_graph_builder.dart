@@ -62,6 +62,56 @@ class FfmpegFilterGraphBuilder {
     return stages.join(',');
   }
 
+  /// Maps all 20 supported [TransitionType]s + direction to exact FFmpeg `xfade` names.
+  static String resolveXfadeName(TransitionSpec spec) {
+    return switch (spec.type) {
+      TransitionType.none => 'fade',
+      TransitionType.fade => 'fade',
+      TransitionType.dissolve => 'dissolve',
+      TransitionType.slideLeft => 'slideleft',
+      TransitionType.slideRight => 'slideright',
+      TransitionType.slideUp => 'slideup',
+      TransitionType.slideDown => 'slidedown',
+      TransitionType.push => switch (spec.direction) {
+          TransitionDirection.left => 'smoothleft',
+          TransitionDirection.right => 'smoothright',
+          TransitionDirection.up => 'smoothup',
+          TransitionDirection.down => 'smoothdown',
+        },
+      TransitionType.zoomIn => 'zoomin',
+      TransitionType.zoomOut => 'circleopen',
+      TransitionType.spin => 'radial',
+      TransitionType.blur => 'hblur',
+      TransitionType.glitch => 'pixelize',
+      TransitionType.wipe => switch (spec.direction) {
+          TransitionDirection.left => 'wipeleft',
+          TransitionDirection.right => 'wiperight',
+          TransitionDirection.up => 'wipeup',
+          TransitionDirection.down => 'wipedown',
+        },
+      TransitionType.flash => 'fadewhite',
+      TransitionType.shake => 'squeezev',
+      TransitionType.cube => 'horzopen',
+      TransitionType.pageCurl => 'diagtl',
+      TransitionType.mirror => 'vertopen',
+      TransitionType.luma => 'fadeblack',
+      TransitionType.whipPan => switch (spec.direction) {
+          TransitionDirection.left || TransitionDirection.right => 'horzclose',
+          TransitionDirection.up || TransitionDirection.down => 'vertclose',
+        },
+    };
+  }
+
+  static String? _buildSlowMotionFilter(ClipItem clip, int targetFps) {
+    if (!clip.hasSlowMotionSegment) return null;
+    return switch (clip.slowMotionMode) {
+      SlowMotionMode.none => null,
+      SlowMotionMode.frameBlend => 'fps=$targetFps,tblend=all_mode=average',
+      SlowMotionMode.opticalFlow =>
+        'minterpolate=fps=$targetFps:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1',
+    };
+  }
+
   static String? _buildVolumeFilter(ClipItem clip) {
     if (clip.volumePoints.isNotEmpty) {
       final sorted = [...clip.volumePoints]
@@ -69,7 +119,6 @@ class FfmpegFilterGraphBuilder {
       if (sorted.length == 1) {
         return 'volume=${sorted.first.volume.toStringAsFixed(3)}';
       }
-      // Piecewise-linear FFmpeg volume expression evaluated per frame.
       var expr = sorted.last.volume.toStringAsFixed(3);
       for (var i = sorted.length - 2; i >= 0; i--) {
         final a = sorted[i];
@@ -116,15 +165,16 @@ class FfmpegFilterGraphBuilder {
 
   static List<String> _buildAudioModifiers(
     ClipItem clip,
-    List<(int startMs, int endMs)> voiceIntervals,
-  ) {
+    List<(int startMs, int endMs)> voiceIntervals, {
+    bool includeConstantSpeed = true,
+  }) {
     final chain = <String>[];
 
     if (clip.isReversed) {
       chain.add('areverse');
     }
 
-    if ((clip.speed - 1.0).abs() > 0.005) {
+    if (includeConstantSpeed && (clip.speed - 1.0).abs() > 0.005) {
       if (clip.preservePitch) {
         chain.add(buildAtempoChain(clip.speed));
       } else {
@@ -155,6 +205,100 @@ class FfmpegFilterGraphBuilder {
     }
 
     return chain;
+  }
+
+  /// Appends piecewise Speed Ramp sub-segments for clip [i] producing [vLabel] & [aLabel].
+  static void _appendSpeedRampClipFilters({
+    required int inputIndex,
+    required ClipItem clip,
+    required int targetW,
+    required int targetH,
+    required int targetFps,
+    required List<(int, int)> voiceIntervals,
+    required List<String> filterParts,
+    required String vLabel,
+    required String aLabel,
+  }) {
+    const segments = 8;
+    final curve = clip.speedRamp!;
+    final trimLen = clip.trimmedSourceMs;
+    final hasActiveAudio = clip.hasAudio && !clip.isMuted && !clip.isFreezeFrame;
+
+    final vSplits = List.generate(segments, (s) => 'v${inputIndex}_sp$s');
+    filterParts.add('[$inputIndex:v]split=$segments${vSplits.map((l) => '[$l]').join()}');
+
+    List<String> aSplits = const [];
+    if (hasActiveAudio) {
+      aSplits = List.generate(segments, (s) => 'a${inputIndex}_sp$s');
+      filterParts.add('[$inputIndex:a]asplit=$segments${aSplits.map((l) => '[$l]').join()}');
+    }
+
+    final segConcat = StringBuffer();
+    for (var s = 0; s < segments; s++) {
+      final u0 = s / segments;
+      final u1 = (s + 1) / segments;
+      final uMid = (u0 + u1) * 0.5;
+      final segSpeed = curve.evaluateSpeedAt(uMid).clamp(0.1, 10.0);
+
+      final segStartMs = clip.trimStartMs + (trimLen * u0).round();
+      final segEndMs = clip.trimStartMs + (trimLen * u1).round();
+      final segV = 'v${inputIndex}_r$s';
+      final segA = 'a${inputIndex}_r$s';
+
+      filterParts.add(
+        '[${vSplits[s]}]trim=start=${_sec(segStartMs)}:end=${_sec(segEndMs)},'
+        'setpts=(PTS-STARTPTS)/${segSpeed.toStringAsFixed(4)}[$segV]',
+      );
+
+      if (hasActiveAudio) {
+        final speedAudioFilter = clip.preservePitch
+            ? buildAtempoChain(segSpeed)
+            : 'asetrate=${(48000 * segSpeed).round().clamp(4800, 480000)},aresample=48000';
+        filterParts.add(
+          '[${aSplits[s]}]atrim=start=${_sec(segStartMs)}:end=${_sec(segEndMs)},'
+          'asetpts=PTS-STARTPTS,$speedAudioFilter,'
+          'aformat=sample_rates=48000:channel_layouts=stereo[$segA]',
+        );
+        segConcat.write('[$segV][$segA]');
+      } else {
+        segConcat.write('[$segV]');
+      }
+    }
+
+    final slowMo = _buildSlowMotionFilter(clip, targetFps);
+    final postV = <String>[
+      if (clip.isReversed) 'reverse',
+      'scale=$targetW:$targetH:force_original_aspect_ratio=decrease',
+      'pad=$targetW:$targetH:(ow-iw)/2:(oh-ih)/2:color=black',
+      'setsar=1',
+      if (slowMo != null) slowMo,
+      'fps=$targetFps',
+      'format=yuv420p',
+    ];
+
+    if (hasActiveAudio) {
+      filterParts.add(
+        '${segConcat.toString()}concat=n=$segments:v=1:a=1[v${inputIndex}_rc][a${inputIndex}_rc]',
+      );
+      filterParts.add('[v${inputIndex}_rc]${postV.join(',')}[$vLabel]');
+      final postA = [
+        ..._buildAudioModifiers(
+          clip,
+          voiceIntervals,
+          includeConstantSpeed: false,
+        ),
+        'aformat=sample_rates=48000:channel_layouts=stereo',
+      ];
+      filterParts.add('[a${inputIndex}_rc]${postA.join(',')}[$aLabel]');
+    } else {
+      filterParts.add(
+        '${segConcat.toString()}concat=n=$segments:v=1:a=0[v${inputIndex}_rc]',
+      );
+      filterParts.add('[v${inputIndex}_rc]${postV.join(',')}[$vLabel]');
+      filterParts.add(
+        'anullsrc=channel_layout=stereo:sample_rate=48000:d=${_sec(clip.effectiveDurationMs)}[$aLabel]',
+      );
+    }
   }
 
   /// Converts a [WardProject] and [ExportSettings] into deterministic FFmpeg
@@ -202,37 +346,53 @@ class FfmpegFilterGraphBuilder {
     }
 
     final filterParts = <String>[];
-    final concatInputs = StringBuffer();
+    final hasAnyTransition = videoClips.any(
+      (c) => c.transitionOut != null && c.transitionOut!.isActive,
+    );
 
     for (var i = 0; i < videoClips.length; i++) {
       final clip = videoClips[i];
+      final vLabel = 'v$i';
+      final aLabel = 'a$i';
+
+      if (clip.hasSpeedRamp && !clip.isFreezeFrame) {
+        _appendSpeedRampClipFilters(
+          inputIndex: i,
+          clip: clip,
+          targetW: targetW,
+          targetH: targetH,
+          targetFps: settings.fps,
+          voiceIntervals: voiceIntervals,
+          filterParts: filterParts,
+          vLabel: vLabel,
+          aLabel: aLabel,
+        );
+        continue;
+      }
+
       final startSec = _sec(clip.trimStartMs);
       final endSec = _sec(clip.trimEndMs);
       final durSec = _sec(clip.effectiveDurationMs);
-
-      final vLabel = 'v$i';
-      final aLabel = 'a$i';
 
       if (clip.isFreezeFrame) {
         filterParts.add(
           '[$i:v]scale=$targetW:$targetH:force_original_aspect_ratio=decrease,'
           'pad=$targetW:$targetH:(ow-iw)/2:(oh-ih)/2:color=black,'
-          'setsar=1,fps=${settings.fps},setpts=PTS-STARTPTS[$vLabel]',
+          'setsar=1,fps=${settings.fps},format=yuv420p,setpts=PTS-STARTPTS[$vLabel]',
         );
       } else {
+        final slowMo = _buildSlowMotionFilter(clip, settings.fps);
         final vChain = <String>[
           'trim=start=$startSec:end=$endSec',
           'setpts=(PTS-STARTPTS)/${clip.speed.toStringAsFixed(4)}',
-        ];
-        if (clip.isReversed) {
-          vChain.add('reverse');
-        }
-        vChain.addAll([
+          if (clip.isReversed) 'reverse',
           'scale=$targetW:$targetH:force_original_aspect_ratio=decrease',
           'pad=$targetW:$targetH:(ow-iw)/2:(oh-ih)/2:color=black',
           'setsar=1',
+          if (slowMo != null) slowMo,
           'fps=${settings.fps}',
-        ]);
+          if (hasAnyTransition) 'format=yuv420p',
+        ];
         filterParts.add('[$i:v]${vChain.join(',')}[$vLabel]');
       }
 
@@ -249,8 +409,6 @@ class FfmpegFilterGraphBuilder {
           'anullsrc=channel_layout=stereo:sample_rate=48000:d=$durSec[$aLabel]',
         );
       }
-
-      concatInputs.write('[$vLabel][$aLabel]');
     }
 
     String finalVideoLabel;
@@ -259,12 +417,61 @@ class FfmpegFilterGraphBuilder {
     if (videoClips.length == 1) {
       finalVideoLabel = 'v0';
       baseAudioLabel = 'a0';
-    } else {
+    } else if (!hasAnyTransition) {
+      final concatInputs = StringBuffer();
+      for (var i = 0; i < videoClips.length; i++) {
+        concatInputs.write('[v$i][a$i]');
+      }
       filterParts.add(
         '${concatInputs.toString()}concat=n=${videoClips.length}:v=1:a=1[vcat][acat]',
       );
       finalVideoLabel = 'vcat';
       baseAudioLabel = 'acat';
+    } else {
+      // Pairwise xfade + acrossfade chaining with exact cumulative offset math
+      var curV = 'v0';
+      var curA = 'a0';
+      var accumDurMs = videoClips.first.effectiveDurationMs;
+
+      for (var i = 0; i < videoClips.length - 1; i++) {
+        final left = videoClips[i];
+        final right = videoClips[i + 1];
+        final nextV = 'v${i + 1}';
+        final nextA = 'a${i + 1}';
+        final outV = i == videoClips.length - 2 ? 'vcat' : 'vx$i';
+        final outA = i == videoClips.length - 2 ? 'acat' : 'ax$i';
+
+        final spec = left.transitionOut;
+        if (spec != null && spec.isActive) {
+          final maxDur = TimelineOperations.maxAllowedTransitionMs(left, right);
+          final durMs = spec.durationMs.clamp(
+            TimelineOperations.minTransitionDurationMs,
+            maxDur < TimelineOperations.minTransitionDurationMs
+                ? TimelineOperations.minTransitionDurationMs
+                : maxDur,
+          );
+          final offsetMs = (accumDurMs - durMs).clamp(0, accumDurMs);
+          final xfadeName = resolveXfadeName(spec);
+
+          filterParts.add(
+            '[$curV][$nextV]xfade=transition=$xfadeName:'
+            'duration=${_sec(durMs)}:offset=${_sec(offsetMs)}[$outV]',
+          );
+          filterParts.add(
+            '[$curA][$nextA]acrossfade=d=${_sec(durMs)}:c1=tri:c2=tri[$outA]',
+          );
+          accumDurMs = accumDurMs + right.effectiveDurationMs - durMs;
+        } else {
+          filterParts.add(
+            '[$curV][$curA][$nextV][$nextA]concat=n=2:v=1:a=1[$outV][$outA]',
+          );
+          accumDurMs += right.effectiveDurationMs;
+        }
+        curV = outV;
+        curA = outA;
+      }
+      finalVideoLabel = curV;
+      baseAudioLabel = curA;
     }
 
     // Mix additional audio tracks (detached audio, voiceovers, music, SFX)
@@ -295,9 +502,10 @@ class FfmpegFilterGraphBuilder {
       );
       finalAudioLabel = 'amixout';
     } else {
-      // Soft peak limiter prevents digital clipping when single clip volume > 100%
       final needsLimiter = videoClips.any(
-        (c) => !c.isMuted && (c.volume > 1.0 || c.volumePoints.any((p) => p.volume > 1.0)),
+        (c) =>
+            !c.isMuted &&
+            (c.volume > 1.0 || c.volumePoints.any((p) => p.volume > 1.0)),
       );
       if (needsLimiter) {
         filterParts.add(

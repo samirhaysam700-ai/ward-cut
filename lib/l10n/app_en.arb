@@ -118,5 +118,19 @@
   "soundEffectsLabel": "Sound Effects",
   "microphonePermissionNeeded": "Please allow microphone access to record voiceover",
   "processingMedia": "Processing clip...",
-  "operationFailed": "Operation failed, please try again"
+  "operationFailed": "Operation failed, please try again",
+  "toolTransition": "Transition",
+  "speedRampTitle": "Speed Ramp",
+  "resultingDurationLabel": "Resulting Duration",
+  "addRampPointLabel": "Add Point",
+  "resetSpeedLabel": "Reset Curve",
+  "smoothSlowMoTitle": "Smooth Slow Motion Quality",
+  "slowMoOff": "Standard",
+  "slowMoFastBlend": "Fast (Frame Blend)",
+  "slowMoHighOptical": "High (Optical Flow)",
+  "transitionsTitle": "Transitions",
+  "transitionDurationLabel": "Duration",
+  "maxLabel": "Max",
+  "applyLabel": "Apply",
+  "applyToAllLabel": "Apply to All"
 }

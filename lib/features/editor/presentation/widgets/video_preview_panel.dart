@@ -9,6 +9,7 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../audio/data/audio_preview_mixer.dart';
 import '../../domain/models/ward_project.dart';
 import '../../domain/timeline_operations.dart';
+import 'transition_picker_sheet.dart';
 
 class VideoPreviewPanel extends StatefulWidget {
   const VideoPreviewPanel({
@@ -115,7 +116,8 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
       gain *= TimelineOperations.duckingGainFactor;
     }
     await ctrl.setVolume(gain.clamp(0.0, 1.0));
-    await ctrl.setPlaybackSpeed(clip.speed.clamp(0.25, 4.0));
+    final instantSpeed = clip.instantaneousSpeedAtOutputMs(localMs);
+    await ctrl.setPlaybackSpeed(instantSpeed.clamp(0.25, 4.0));
   }
 
   Future<void> _syncController() async {
@@ -289,6 +291,9 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
       final int mappedTimeline;
       if (usingReversedProxy) {
         mappedTimeline = clip.timelineStartMs + (posMs / clip.speed).round();
+      } else if (clip.hasSpeedRamp) {
+        final nextMs = widget.playheadMs + dtMs;
+        mappedTimeline = nextMs.clamp(clip.timelineStartMs, clip.timelineEndMs);
       } else {
         final clampedSource = posMs.clamp(clip.trimStartMs, clip.trimEndMs);
         mappedTimeline = clip.timelineStartMs +
@@ -368,10 +373,65 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
       widget.project,
       widget.playheadMs,
     );
+    final activeTransition = TimelineOperations.findActiveTransitionAt(
+      widget.project,
+      widget.playheadMs,
+    );
     final meter = widget.isPlaying
         ? TimelineOperations.computeMixMeterAt(widget.project, widget.playheadMs)
         : const AudioMixMeterSample(level: 0.0, isClipping: false);
     final ctrl = _controller;
+
+    Widget buildActiveVideoFrame() {
+      if (lookup != null && lookup.clip.isFreezeFrame) {
+        return File(lookup.clip.sourcePath).existsSync()
+            ? Image.file(File(lookup.clip.sourcePath), fit: BoxFit.contain)
+            : const SizedBox.shrink();
+      }
+      if (ctrl != null && ctrl.value.isInitialized) {
+        return FittedBox(
+          fit: BoxFit.contain,
+          child: SizedBox(
+            width: ctrl.value.size.width > 0 ? ctrl.value.size.width : 16,
+            height: ctrl.value.size.height > 0 ? ctrl.value.size.height : 9,
+            child: VideoPlayer(ctrl),
+          ),
+        );
+      }
+      return const Center(
+        child: CircularProgressIndicator(
+          color: WardTheme.accent,
+          strokeWidth: 2.5,
+        ),
+      );
+    }
+
+    Widget buildTransitionAwarePreview() {
+      final activeWidget = buildActiveVideoFrame();
+      if (activeTransition == null || lookup == null) {
+        return activeWidget;
+      }
+      final isOutgoingLive = lookup.clip.id == activeTransition.leftClip.id;
+      final otherThumbPath = isOutgoingLive
+          ? activeTransition.rightClip.thumbnailPath
+          : activeTransition.leftClip.thumbnailPath;
+      final otherWidget =
+          (otherThumbPath != null && File(otherThumbPath).existsSync())
+              ? Image.file(
+                  File(otherThumbPath),
+                  fit: BoxFit.contain,
+                  width: double.infinity,
+                  height: double.infinity,
+                )
+              : Container(color: Colors.black);
+
+      return TransitionVisualComposer(
+        spec: activeTransition.spec,
+        progress: activeTransition.easedProgress,
+        outgoing: isOutgoingLive ? activeWidget : otherWidget,
+        incoming: isOutgoingLive ? otherWidget : activeWidget,
+      );
+    }
 
     return Container(
       color: Colors.black,
@@ -388,32 +448,7 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
                 decoration: BoxDecoration(
                   border: Border.all(color: WardTheme.border, width: 1),
                 ),
-                child: (lookup != null && lookup.clip.isFreezeFrame)
-                    ? (File(lookup.clip.sourcePath).existsSync()
-                        ? Image.file(
-                            File(lookup.clip.sourcePath),
-                            fit: BoxFit.contain,
-                          )
-                        : const SizedBox.shrink())
-                    : (ctrl != null && ctrl.value.isInitialized)
-                        ? FittedBox(
-                            fit: BoxFit.contain,
-                            child: SizedBox(
-                              width: ctrl.value.size.width > 0
-                                  ? ctrl.value.size.width
-                                  : 16,
-                              height: ctrl.value.size.height > 0
-                                  ? ctrl.value.size.height
-                                  : 9,
-                              child: VideoPlayer(ctrl),
-                            ),
-                          )
-                        : const Center(
-                            child: CircularProgressIndicator(
-                              color: WardTheme.accent,
-                              strokeWidth: 2.5,
-                            ),
-                          ),
+                child: buildTransitionAwarePreview(),
               ),
             ),
           ),

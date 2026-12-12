@@ -29,6 +29,8 @@ dependencies:
   flutter_foreground_task: ^11.0.2
   http: ^1.7.0
   package_info_plus: ^10.2.2
+  just_audio: ^0.10.5
+  record: ^7.2.0
 
 dev_dependencies:
   flutter_test:
@@ -40,3 +42,5 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true
+  assets:
+    - assets/sfx/

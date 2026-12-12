@@ -6,6 +6,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../../../core/theme/ward_theme.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../audio/data/audio_preview_mixer.dart';
 import '../../domain/models/ward_project.dart';
 import '../../domain/timeline_operations.dart';
 
@@ -32,12 +33,14 @@ class VideoPreviewPanel extends StatefulWidget {
 }
 
 class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
+  final AudioPreviewMixer _audioMixer = AudioPreviewMixer();
   VideoPlayerController? _controller;
   String? _loadedPath;
   String? _loadedClipId;
   bool _isInitializing = false;
   Timer? _playbackTimer;
   DateTime _lastSeekTime = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _lastTickTime = DateTime.now();
   bool _internalTickUpdating = false;
 
   @override
@@ -63,6 +66,14 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
     );
     if (lookup == null) {
       _disposeController();
+      _audioMixer.pauseAll();
+      return;
+    }
+
+    if (lookup.clip.isFreezeFrame) {
+      _disposeController();
+      _loadedClipId = lookup.clip.id;
+      _syncPlayState();
       return;
     }
 
@@ -70,13 +81,41 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
     if (targetPath != _loadedPath || lookup.clip.id != _loadedClipId) {
       _syncController();
     } else {
+      _applyRealtimeAudioAndSpeed(lookup.clip);
       if (oldWidget.isPlaying != widget.isPlaying) {
         _syncPlayState();
       }
       if (!widget.isPlaying && oldWidget.playheadMs != widget.playheadMs) {
-        _throttledSeek(lookup.sourcePositionMs);
+        _throttledSeek(_playerSeekPositionMs(lookup));
       }
     }
+  }
+
+  int _playerSeekPositionMs(ActiveClipLookup lookup) {
+    final clip = lookup.clip;
+    if (clip.isReversed &&
+        clip.reversedPreviewPath != null &&
+        clip.reversedPreviewPath!.isNotEmpty) {
+      // Reversed preview file is already trimmed & reversed starting at 0.
+      final localMs = (widget.playheadMs - clip.timelineStartMs)
+          .clamp(0, clip.effectiveDurationMs);
+      return (localMs * clip.speed).round().clamp(0, clip.trimmedSourceMs);
+    }
+    return lookup.sourcePositionMs;
+  }
+
+  Future<void> _applyRealtimeAudioAndSpeed(ClipItem clip) async {
+    final ctrl = _controller;
+    if (ctrl == null || !ctrl.value.isInitialized) return;
+
+    final localMs = (widget.playheadMs - clip.timelineStartMs)
+        .clamp(0, clip.effectiveDurationMs);
+    var gain = clip.effectiveVolumeAtMs(localMs);
+    if (TimelineOperations.isDuckedAt(widget.project, clip, widget.playheadMs)) {
+      gain *= TimelineOperations.duckingGainFactor;
+    }
+    await ctrl.setVolume(gain.clamp(0.0, 1.0));
+    await ctrl.setPlaybackSpeed(clip.speed.clamp(0.25, 4.0));
   }
 
   Future<void> _syncController() async {
@@ -89,10 +128,23 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
       return;
     }
 
-    final path = lookup.clip.playbackPath;
-    if (_loadedPath == path && _controller != null && _controller!.value.isInitialized) {
+    if (lookup.clip.isFreezeFrame) {
+      _disposeController();
       _loadedClipId = lookup.clip.id;
-      await _controller!.seekTo(Duration(milliseconds: lookup.sourcePositionMs));
+      if (mounted) setState(() {});
+      _syncPlayState();
+      return;
+    }
+
+    final path = lookup.clip.playbackPath;
+    if (_loadedPath == path &&
+        _controller != null &&
+        _controller!.value.isInitialized) {
+      _loadedClipId = lookup.clip.id;
+      await _applyRealtimeAudioAndSpeed(lookup.clip);
+      await _controller!.seekTo(
+        Duration(milliseconds: _playerSeekPositionMs(lookup)),
+      );
       _syncPlayState();
       return;
     }
@@ -117,7 +169,7 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
     final next = VideoPlayerController.file(file);
     try {
       await next.initialize();
-      await next.seekTo(Duration(milliseconds: lookup.sourcePositionMs));
+      await next.seekTo(Duration(milliseconds: _playerSeekPositionMs(lookup)));
       await prev?.dispose();
       if (!mounted) {
         await next.dispose();
@@ -126,6 +178,7 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
       setState(() {
         _controller = next;
       });
+      await _applyRealtimeAudioAndSpeed(lookup.clip);
       _syncPlayState();
     } catch (_) {
       await next.dispose();
@@ -135,29 +188,39 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
   }
 
   void _syncPlayState() {
+    final lookup = TimelineOperations.findClipAtPosition(
+      widget.project,
+      widget.playheadMs,
+    );
+    final isFreeze = lookup?.clip.isFreezeFrame ?? false;
     final ctrl = _controller;
-    if (ctrl == null || !ctrl.value.isInitialized) return;
 
     if (widget.isPlaying) {
-      if (!ctrl.value.isPlaying) {
-        ctrl.play();
+      if (!isFreeze && ctrl != null && ctrl.value.isInitialized) {
+        if (!ctrl.value.isPlaying) {
+          ctrl.play();
+        }
       }
+      _lastTickTime = DateTime.now();
       _startPlaybackTimer();
+      _audioMixer.sync(
+        project: widget.project,
+        playheadMs: widget.playheadMs,
+        isPlaying: true,
+      );
     } else {
       _playbackTimer?.cancel();
-      if (ctrl.value.isPlaying) {
+      if (ctrl != null && ctrl.value.isInitialized && ctrl.value.isPlaying) {
         ctrl.pause();
       }
+      _audioMixer.pauseAll();
     }
   }
 
   void _startPlaybackTimer() {
     _playbackTimer?.cancel();
     _playbackTimer = Timer.periodic(const Duration(milliseconds: 33), (_) {
-      final ctrl = _controller;
-      if (!mounted || ctrl == null || !ctrl.value.isInitialized || !widget.isPlaying) {
-        return;
-      }
+      if (!mounted || !widget.isPlaying) return;
 
       final lookup = TimelineOperations.findClipAtPosition(
         widget.project,
@@ -168,10 +231,48 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
         return;
       }
 
-      final posMs = ctrl.value.position.inMilliseconds;
       final clip = lookup.clip;
+      final now = DateTime.now();
+      final dtMs = now.difference(_lastTickTime).inMilliseconds.clamp(1, 120);
+      _lastTickTime = now;
 
-      if (posMs >= clip.trimEndMs - 20 || !ctrl.value.isPlaying && posMs >= clip.trimEndMs - 60) {
+      if (clip.isFreezeFrame) {
+        final nextMs = widget.playheadMs + dtMs;
+        if (nextMs >= widget.project.totalDurationMs) {
+          _playbackTimer?.cancel();
+          _internalTickUpdating = true;
+          widget.onPlayheadChanged(widget.project.totalDurationMs);
+          widget.onPlaybackEnded();
+        } else {
+          _internalTickUpdating = true;
+          widget.onPlayheadChanged(nextMs);
+        }
+        _audioMixer.sync(
+          project: widget.project,
+          playheadMs: widget.playheadMs,
+          isPlaying: true,
+        );
+        return;
+      }
+
+      final ctrl = _controller;
+      if (ctrl == null || !ctrl.value.isInitialized) return;
+
+      _applyRealtimeAudioAndSpeed(clip);
+      _audioMixer.sync(
+        project: widget.project,
+        playheadMs: widget.playheadMs,
+        isPlaying: true,
+      );
+
+      final usingReversedProxy = clip.isReversed &&
+          clip.reversedPreviewPath != null &&
+          clip.reversedPreviewPath!.isNotEmpty;
+      final posMs = ctrl.value.position.inMilliseconds;
+
+      final endBoundMs = usingReversedProxy ? clip.trimmedSourceMs : clip.trimEndMs;
+      if (posMs >= endBoundMs - 25 ||
+          (!ctrl.value.isPlaying && posMs >= endBoundMs - 70)) {
         final nextTimelineMs = clip.timelineEndMs;
         if (nextTimelineMs >= widget.project.totalDurationMs) {
           ctrl.pause();
@@ -180,15 +281,20 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
           widget.onPlayheadChanged(widget.project.totalDurationMs);
           widget.onPlaybackEnded();
         } else {
-          // Advance into next clip
           widget.onPlayheadChanged(nextTimelineMs + 1);
         }
         return;
       }
 
-      final clampedSource = posMs.clamp(clip.trimStartMs, clip.trimEndMs);
-      final mappedTimeline =
-          clip.timelineStartMs + ((clampedSource - clip.trimStartMs) / clip.speed).round();
+      final int mappedTimeline;
+      if (usingReversedProxy) {
+        mappedTimeline = clip.timelineStartMs + (posMs / clip.speed).round();
+      } else {
+        final clampedSource = posMs.clamp(clip.trimStartMs, clip.trimEndMs);
+        mappedTimeline = clip.timelineStartMs +
+            ((clampedSource - clip.trimStartMs) / clip.speed).round();
+      }
+
       if (mappedTimeline != widget.playheadMs) {
         _internalTickUpdating = true;
         widget.onPlayheadChanged(mappedTimeline);
@@ -200,7 +306,7 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
     final ctrl = _controller;
     if (ctrl == null || !ctrl.value.isInitialized) return;
     final now = DateTime.now();
-    if (now.difference(_lastSeekTime).inMilliseconds < 50) return;
+    if (now.difference(_lastSeekTime).inMilliseconds < 45) return;
     _lastSeekTime = now;
     ctrl.seekTo(Duration(milliseconds: sourceMs));
   }
@@ -216,6 +322,7 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
   @override
   void dispose() {
     _disposeController();
+    _audioMixer.dispose();
     super.dispose();
   }
 
@@ -261,6 +368,9 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
       widget.project,
       widget.playheadMs,
     );
+    final meter = widget.isPlaying
+        ? TimelineOperations.computeMixMeterAt(widget.project, widget.playheadMs)
+        : const AudioMixMeterSample(level: 0.0, isClipping: false);
     final ctrl = _controller;
 
     return Container(
@@ -278,27 +388,41 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
                 decoration: BoxDecoration(
                   border: Border.all(color: WardTheme.border, width: 1),
                 ),
-                child: (ctrl != null && ctrl.value.isInitialized)
-                    ? FittedBox(
-                        fit: BoxFit.contain,
-                        child: SizedBox(
-                          width: ctrl.value.size.width > 0
-                              ? ctrl.value.size.width
-                              : 16,
-                          height: ctrl.value.size.height > 0
-                              ? ctrl.value.size.height
-                              : 9,
-                          child: VideoPlayer(ctrl),
-                        ),
-                      )
-                    : const Center(
-                        child: CircularProgressIndicator(
-                          color: WardTheme.accent,
-                          strokeWidth: 2.5,
-                        ),
-                      ),
+                child: (lookup != null && lookup.clip.isFreezeFrame)
+                    ? (File(lookup.clip.sourcePath).existsSync()
+                        ? Image.file(
+                            File(lookup.clip.sourcePath),
+                            fit: BoxFit.contain,
+                          )
+                        : const SizedBox.shrink())
+                    : (ctrl != null && ctrl.value.isInitialized)
+                        ? FittedBox(
+                            fit: BoxFit.contain,
+                            child: SizedBox(
+                              width: ctrl.value.size.width > 0
+                                  ? ctrl.value.size.width
+                                  : 16,
+                              height: ctrl.value.size.height > 0
+                                  ? ctrl.value.size.height
+                                  : 9,
+                              child: VideoPlayer(ctrl),
+                            ),
+                          )
+                        : const Center(
+                            child: CircularProgressIndicator(
+                              color: WardTheme.accent,
+                              strokeWidth: 2.5,
+                            ),
+                          ),
               ),
             ),
+          ),
+          // Live Audio Level Meter with Clipping Warning
+          Positioned(
+            left: 6,
+            top: 16,
+            bottom: 16,
+            child: _LiveAudioLevelMeter(sample: meter),
           ),
           if (lookup != null && lookup.clip.usesProxy)
             Positioned(
@@ -323,6 +447,56 @@ class _VideoPreviewPanelState extends State<VideoPreviewPanel> {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _LiveAudioLevelMeter extends StatelessWidget {
+  const _LiveAudioLevelMeter({required this.sample});
+
+  final AudioMixMeterSample sample;
+
+  @override
+  Widget build(BuildContext context) {
+    final fillColor = sample.isClipping
+        ? Colors.redAccent
+        : sample.level > 0.72
+            ? WardTheme.warning
+            : WardTheme.success;
+
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: sample.isClipping
+                ? Colors.redAccent
+                : WardTheme.surfaceElevated,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Expanded(
+          child: Container(
+            width: 8,
+            decoration: BoxDecoration(
+              color: WardTheme.surfaceElevated.withValues(alpha: 0.75),
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: WardTheme.border, width: 0.8),
+            ),
+            alignment: Alignment.bottomCenter,
+            clipBehavior: Clip.antiAlias,
+            child: AnimatedFractionallySizedBox(
+              duration: const Duration(milliseconds: 50),
+              heightFactor: sample.level.clamp(0.0, 1.0),
+              widthFactor: 1.0,
+              child: Container(color: fillColor),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -112,5 +112,47 @@ void main() {
       expect(decoded.primaryClips.length, 1);
       expect(decoded.totalDurationMs, 4500);
     });
+
+    test('speed reflows following clips, detach audio mutes video, and meter detects clipping', () {
+      var project = WardProject.empty(id: 'p-speed', name: 'سرعة وصوت');
+      project = TimelineOperations.addVideoClip(
+        project,
+        sampleClip('c1', 8000).copyWith(waveformPeaks: const [0.8, 0.9, 0.85]),
+      );
+      project = TimelineOperations.addVideoClip(project, sampleClip('c2', 4000));
+
+      // Speed 2x halves c1 to 4000ms and pulls c2 back to 4000ms magnetically
+      project = TimelineOperations.setClipSpeed(
+        project,
+        clipId: 'c1',
+        speed: 2.0,
+        preservePitch: true,
+      );
+      expect(project.primaryClips[0].effectiveDurationMs, 4000);
+      expect(project.primaryClips[1].timelineStartMs, 4000);
+      expect(project.totalDurationMs, 8000);
+
+      // Boost volume to 200% -> mix meter reports clipping warning
+      project = TimelineOperations.setClipVolume(
+        project,
+        clipId: 'c1',
+        volume: 2.0,
+      );
+      final hotSample = TimelineOperations.computeMixMeterAt(project, 1000);
+      expect(hotSample.isClipping, isTrue);
+
+      // Detach audio mutes video clip and places clip on audio_0 at same timelineStartMs
+      project = TimelineOperations.detachAudioFromClip(
+        project,
+        videoClipId: 'c1',
+        detachedAudioPath: '/tmp/c1_detached.m4a',
+        newAudioClipId: 'aud1',
+        label: 'صوت مفصول',
+      );
+      expect(project.primaryClips[0].isMuted, isTrue);
+      expect(project.allAudioClips.length, 1);
+      expect(project.allAudioClips.first.id, 'aud1');
+      expect(project.allAudioClips.first.timelineStartMs, 0);
+    });
   });
 }

@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new/ffprobe_kit.dart';
@@ -13,6 +15,7 @@ enum ImportStage {
   copying,
   probing,
   thumbnails,
+  waveform,
   proxy,
 }
 
@@ -38,7 +41,7 @@ class MediaProbeService {
     );
 
     onStage?.call(ImportStage.probing);
-    final probe = await _probeFile(localPath);
+    final probe = await probeFile(localPath);
 
     onStage?.call(ImportStage.thumbnails);
     final thumbDir = await _fileStore.thumbnailDir(projectId);
@@ -50,6 +53,16 @@ class MediaProbeService {
       clipId: clipId,
       durationMs: probe.durationMs,
     );
+
+    var waveform = const <double>[];
+    if (probe.hasAudio) {
+      onStage?.call(ImportStage.waveform);
+      waveform = await extractWaveformPeaks(
+        sourcePath: localPath,
+        projectId: projectId,
+        clipId: clipId,
+      );
+    }
 
     String? proxyPath;
     if (probe.width > 1280 || probe.height > 1280) {
@@ -76,10 +89,11 @@ class MediaProbeService {
       height: probe.height,
       fps: probe.fps,
       hasAudio: probe.hasAudio,
+      waveformPeaks: waveform,
     );
   }
 
-  Future<_ProbeMetadata> _probeFile(String filePath) async {
+  Future<ProbeMetadata> probeFile(String filePath) async {
     final session = await FFprobeKit.getMediaInformation(filePath);
     final info = session.getMediaInformation();
 
@@ -111,7 +125,8 @@ class MediaProbeService {
             width = w;
             height = h;
           }
-          final rateStr = stream.getAverageFrameRate() ?? stream.getRealFrameRate();
+          final rateStr =
+              stream.getAverageFrameRate() ?? stream.getRealFrameRate();
           final parsedFps = _parseFrameRate(rateStr);
           if (parsedFps != null && parsedFps > 1 && parsedFps <= 240) {
             fps = parsedFps;
@@ -122,13 +137,156 @@ class MediaProbeService {
       }
     }
 
-    return _ProbeMetadata(
+    return ProbeMetadata(
       durationMs: durationMs < 200 ? 200 : durationMs,
       width: width,
       height: height,
       fps: fps,
       hasAudio: hasAudio,
     );
+  }
+
+  /// Extracts lightweight normalized waveform peaks (0.0..1.0) using low-rate
+  /// mono PCM decoding so memory stays tiny even for long videos.
+  Future<List<double>> extractWaveformPeaks({
+    required String sourcePath,
+    required String projectId,
+    required String clipId,
+    int bucketCount = 120,
+  }) async {
+    final pDir = await _fileStore.proxyDir(projectId);
+    final tempPcm = File(p.join(pDir.path, '${clipId}_wave.pcm'));
+
+    try {
+      final session = await FFmpegKit.executeWithArguments([
+        '-y',
+        '-i',
+        sourcePath,
+        '-vn',
+        '-ac',
+        '1',
+        '-ar',
+        '800',
+        '-f',
+        's16le',
+        tempPcm.path,
+      ]);
+      final rc = await session.getReturnCode();
+      if (!ReturnCode.isSuccess(rc) || !await tempPcm.exists()) {
+        return const [];
+      }
+
+      final bytes = await tempPcm.readAsBytes();
+      if (bytes.length < 4) return const [];
+
+      final sampleCount = bytes.length ~/ 2;
+      final byteData = ByteData.sublistView(bytes);
+      final targetBuckets = math.min(bucketCount, math.max(12, sampleCount));
+      final samplesPerBucket = math.max(1, sampleCount ~/ targetBuckets);
+
+      final peaks = <double>[];
+      var maxPeak = 0.001;
+      for (var b = 0; b < targetBuckets; b++) {
+        final start = b * samplesPerBucket;
+        final end = math.min(sampleCount, start + samplesPerBucket);
+        var localMax = 0.0;
+        for (var i = start; i < end; i++) {
+          final val = byteData.getInt16(i * 2, Endian.little).abs() / 32768.0;
+          if (val > localMax) localMax = val;
+        }
+        if (localMax > maxPeak) maxPeak = localMax;
+        peaks.add(localMax);
+      }
+
+      return peaks
+          .map((v) => (v / maxPeak).clamp(0.05, 1.0))
+          .toList(growable: false);
+    } catch (_) {
+      return const [];
+    } finally {
+      if (await tempPcm.exists()) {
+        await tempPcm.delete();
+      }
+    }
+  }
+
+  /// Extracts a high-resolution PNG frame at [sourcePositionMs] for Freeze Frame.
+  Future<String?> extractFreezeFrameImage({
+    required String projectId,
+    required String sourcePath,
+    required int sourcePositionMs,
+  }) async {
+    final thumbDir = await _fileStore.thumbnailDir(projectId);
+    final outPath = p.join(thumbDir.path, 'freeze_${_uuid.v4()}.png');
+    final sec = (sourcePositionMs / 1000.0).toStringAsFixed(3);
+    final session = await FFmpegKit.executeWithArguments([
+      '-y',
+      '-ss',
+      sec,
+      '-i',
+      sourcePath,
+      '-vframes',
+      '1',
+      outPath,
+    ]);
+    final rc = await session.getReturnCode();
+    if (ReturnCode.isSuccess(rc) && File(outPath).existsSync()) {
+      return outPath;
+    }
+    return null;
+  }
+
+  /// Generates a fast low-res reversed preview proxy so reversed playback
+  /// runs smoothly at 60fps in the preview player.
+  Future<String?> generateReversedPreview({
+    required String projectId,
+    required ClipItem clip,
+  }) async {
+    final pDir = await _fileStore.proxyDir(projectId);
+    final outPath = p.join(pDir.path, '${clip.id}_rev_proxy.mp4');
+    final inputPath = clip.proxyPath ?? clip.sourcePath;
+    final startSec = (clip.trimStartMs / 1000.0).toStringAsFixed(3);
+    final endSec = (clip.trimEndMs / 1000.0).toStringAsFixed(3);
+
+    final args = <String>[
+      '-y',
+      '-i',
+      inputPath,
+      '-vf',
+      "trim=start=$startSec:end=$endSec,setpts=PTS-STARTPTS,reverse,scale='min(540,iw)':-2",
+    ];
+    if (clip.hasAudio) {
+      args.addAll([
+        '-af',
+        'atrim=start=$startSec:end=$endSec,asetpts=PTS-STARTPTS,areverse',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '96k',
+      ]);
+    } else {
+      args.add('-an');
+    }
+    args.addAll([
+      '-c:v',
+      'libx264',
+      '-preset',
+      'ultrafast',
+      '-crf',
+      '28',
+      '-pix_fmt',
+      'yuv420p',
+      '-movflags',
+      '+faststart',
+      outPath,
+    ]);
+
+    final session = await FFmpegKit.executeWithArguments(args);
+    final rc = await session.getReturnCode();
+    if (ReturnCode.isSuccess(rc) && File(outPath).existsSync()) {
+      return outPath;
+    }
+    return null;
   }
 
   int _extractRotation(Map<dynamic, dynamic>? props) {
@@ -207,7 +365,10 @@ class MediaProbeService {
     final paths = <String>[];
     for (var i = 1; i <= frameCount; i++) {
       final file = File(
-        p.join(thumbDirPath, '${clipId}_strip_${i.toString().padLeft(2, '0')}.jpg'),
+        p.join(
+          thumbDirPath,
+          '${clipId}_strip_${i.toString().padLeft(2, '0')}.jpg',
+        ),
       );
       if (await file.exists()) {
         paths.add(file.path);
@@ -246,8 +407,8 @@ class MediaProbeService {
   }
 }
 
-class _ProbeMetadata {
-  const _ProbeMetadata({
+class ProbeMetadata {
+  const ProbeMetadata({
     required this.durationMs,
     required this.width,
     required this.height,

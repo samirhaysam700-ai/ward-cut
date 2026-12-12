@@ -15,6 +15,13 @@ enum TrackType {
   audio,
 }
 
+enum AudioRole {
+  original,
+  music,
+  voiceover,
+  sfx,
+}
+
 enum SyncStatus {
   local,
   dirty,
@@ -40,6 +47,37 @@ enum ExportBitratePreset {
 
   const ExportBitratePreset(this.multiplier);
   final double multiplier;
+}
+
+class VolumeAutomationPoint {
+  const VolumeAutomationPoint({
+    required this.timeMs,
+    required this.volume,
+  });
+
+  /// Offset from the start of the clip in milliseconds.
+  final int timeMs;
+
+  /// Volume multiplier from 0.0 (0%) to 2.0 (200%).
+  final double volume;
+
+  VolumeAutomationPoint copyWith({int? timeMs, double? volume}) {
+    return VolumeAutomationPoint(
+      timeMs: timeMs ?? this.timeMs,
+      volume: volume ?? this.volume,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'timeMs': timeMs,
+        'volume': volume,
+      };
+
+  factory VolumeAutomationPoint.fromJson(Map<String, dynamic> json) =>
+      VolumeAutomationPoint(
+        timeMs: json['timeMs'] as int,
+        volume: ((json['volume'] as num?) ?? 1.0).toDouble().clamp(0.0, 2.0),
+      );
 }
 
 class Keyframe {
@@ -113,14 +151,27 @@ class ClipItem {
     required this.trimEndMs,
     required this.timelineStartMs,
     this.proxyPath,
+    this.reversedPreviewPath,
     this.thumbnailPath,
     this.filmstripPaths = const [],
     this.width = 1080,
     this.height = 1920,
     this.fps = 30.0,
     this.hasAudio = true,
+    this.isAudioOnly = false,
+    this.label,
     this.speed = 1.0,
+    this.preservePitch = true,
+    this.isReversed = false,
+    this.isFreezeFrame = false,
     this.volume = 1.0,
+    this.isMuted = false,
+    this.fadeInMs = 0,
+    this.fadeOutMs = 0,
+    this.waveformPeaks = const [],
+    this.volumePoints = const [],
+    this.audioRole = AudioRole.original,
+    this.duckingEnabled = false,
     this.effects = const [],
     this.keyframes = const [],
   });
@@ -128,6 +179,7 @@ class ClipItem {
   final String id;
   final String sourcePath;
   final String? proxyPath;
+  final String? reversedPreviewPath;
   final String? thumbnailPath;
   final List<String> filmstripPaths;
   final int sourceDurationMs;
@@ -138,24 +190,119 @@ class ClipItem {
   final int height;
   final double fps;
   final bool hasAudio;
+  final bool isAudioOnly;
+  final String? label;
+
+  /// Playback speed from 0.1x to 10.0x.
   final double speed;
+  final bool preservePitch;
+  final bool isReversed;
+  final bool isFreezeFrame;
+
+  /// Audio gain from 0.0 (0%) to 2.0 (200%).
   final double volume;
+  final bool isMuted;
+  final int fadeInMs;
+  final int fadeOutMs;
+
+  /// Normalized audio amplitude peaks (0.0..1.0) across the source clip.
+  final List<double> waveformPeaks;
+
+  /// Keyframed volume automation points relative to the clip start.
+  final List<VolumeAutomationPoint> volumePoints;
+  final AudioRole audioRole;
+  final bool duckingEnabled;
+
   final List<EffectNode> effects;
   final List<Keyframe> keyframes;
 
   int get trimmedSourceMs => (trimEndMs - trimStartMs).clamp(0, sourceDurationMs);
-  int get effectiveDurationMs => (trimmedSourceMs / speed).round();
+
+  int get effectiveDurationMs {
+    if (isFreezeFrame) {
+      return trimmedSourceMs.clamp(200, 60000);
+    }
+    final safeSpeed = speed.clamp(0.1, 10.0);
+    return (trimmedSourceMs / safeSpeed).round().clamp(100, 36000000);
+  }
+
   int get timelineEndMs => timelineStartMs + effectiveDurationMs;
-  String get playbackPath => (proxyPath != null && proxyPath!.isNotEmpty)
-      ? proxyPath!
-      : sourcePath;
+
+  String get playbackPath {
+    if (isReversed &&
+        reversedPreviewPath != null &&
+        reversedPreviewPath!.isNotEmpty) {
+      return reversedPreviewPath!;
+    }
+    if (proxyPath != null && proxyPath!.isNotEmpty) {
+      return proxyPath!;
+    }
+    return sourcePath;
+  }
+
   bool get usesProxy => proxyPath != null && proxyPath!.isNotEmpty;
+
+  /// Evaluates effective audio gain (0.0..2.0) at [localClipMs] accounting for
+  /// mute, base volume, volume automation points, and fade-in / fade-out.
+  double effectiveVolumeAtMs(int localClipMs) {
+    if (isMuted || isFreezeFrame || !hasAudio) return 0.0;
+    final dur = effectiveDurationMs;
+    if (dur <= 0) return 0.0;
+    final t = localClipMs.clamp(0, dur);
+
+    var gain = volume.clamp(0.0, 2.0);
+    if (volumePoints.isNotEmpty) {
+      final sorted = [...volumePoints]
+        ..sort((a, b) => a.timeMs.compareTo(b.timeMs));
+      if (t <= sorted.first.timeMs) {
+        gain = sorted.first.volume;
+      } else if (t >= sorted.last.timeMs) {
+        gain = sorted.last.volume;
+      } else {
+        for (var i = 0; i < sorted.length - 1; i++) {
+          final a = sorted[i];
+          final b = sorted[i + 1];
+          if (t >= a.timeMs && t <= b.timeMs) {
+            final span = (b.timeMs - a.timeMs);
+            final frac = span > 0 ? (t - a.timeMs) / span : 0.0;
+            gain = a.volume + (b.volume - a.volume) * frac;
+            break;
+          }
+        }
+      }
+    }
+
+    if (fadeInMs > 0 && t < fadeInMs) {
+      gain *= (t / fadeInMs).clamp(0.0, 1.0);
+    }
+    if (fadeOutMs > 0 && t > dur - fadeOutMs) {
+      gain *= ((dur - t) / fadeOutMs).clamp(0.0, 1.0);
+    }
+
+    return gain.clamp(0.0, 2.0);
+  }
+
+  /// Samples the normalized waveform amplitude (0.0..1.0) at [localClipMs].
+  double waveformAmplitudeAtMs(int localClipMs) {
+    if (waveformPeaks.isEmpty || sourceDurationMs <= 0) return 0.35;
+    final sourcePos = isReversed
+        ? (trimEndMs - (localClipMs * speed).round())
+        : (trimStartMs + (localClipMs * speed).round());
+    final frac = (sourcePos / sourceDurationMs).clamp(0.0, 0.9999);
+    final idx = (frac * waveformPeaks.length).floor().clamp(
+          0,
+          waveformPeaks.length - 1,
+        );
+    return waveformPeaks[idx].clamp(0.0, 1.0);
+  }
 
   ClipItem copyWith({
     String? id,
     String? sourcePath,
     String? proxyPath,
     bool clearProxyPath = false,
+    String? reversedPreviewPath,
+    bool clearReversedPreviewPath = false,
     String? thumbnailPath,
     List<String>? filmstripPaths,
     int? sourceDurationMs,
@@ -166,8 +313,20 @@ class ClipItem {
     int? height,
     double? fps,
     bool? hasAudio,
+    bool? isAudioOnly,
+    String? label,
     double? speed,
+    bool? preservePitch,
+    bool? isReversed,
+    bool? isFreezeFrame,
     double? volume,
+    bool? isMuted,
+    int? fadeInMs,
+    int? fadeOutMs,
+    List<double>? waveformPeaks,
+    List<VolumeAutomationPoint>? volumePoints,
+    AudioRole? audioRole,
+    bool? duckingEnabled,
     List<EffectNode>? effects,
     List<Keyframe>? keyframes,
   }) {
@@ -175,6 +334,9 @@ class ClipItem {
       id: id ?? this.id,
       sourcePath: sourcePath ?? this.sourcePath,
       proxyPath: clearProxyPath ? null : (proxyPath ?? this.proxyPath),
+      reversedPreviewPath: clearReversedPreviewPath
+          ? null
+          : (reversedPreviewPath ?? this.reversedPreviewPath),
       thumbnailPath: thumbnailPath ?? this.thumbnailPath,
       filmstripPaths: filmstripPaths ?? this.filmstripPaths,
       sourceDurationMs: sourceDurationMs ?? this.sourceDurationMs,
@@ -185,8 +347,20 @@ class ClipItem {
       height: height ?? this.height,
       fps: fps ?? this.fps,
       hasAudio: hasAudio ?? this.hasAudio,
+      isAudioOnly: isAudioOnly ?? this.isAudioOnly,
+      label: label ?? this.label,
       speed: speed ?? this.speed,
+      preservePitch: preservePitch ?? this.preservePitch,
+      isReversed: isReversed ?? this.isReversed,
+      isFreezeFrame: isFreezeFrame ?? this.isFreezeFrame,
       volume: volume ?? this.volume,
+      isMuted: isMuted ?? this.isMuted,
+      fadeInMs: fadeInMs ?? this.fadeInMs,
+      fadeOutMs: fadeOutMs ?? this.fadeOutMs,
+      waveformPeaks: waveformPeaks ?? this.waveformPeaks,
+      volumePoints: volumePoints ?? this.volumePoints,
+      audioRole: audioRole ?? this.audioRole,
+      duckingEnabled: duckingEnabled ?? this.duckingEnabled,
       effects: effects ?? this.effects,
       keyframes: keyframes ?? this.keyframes,
     );
@@ -196,6 +370,7 @@ class ClipItem {
         'id': id,
         'sourcePath': sourcePath,
         'proxyPath': proxyPath,
+        'reversedPreviewPath': reversedPreviewPath,
         'thumbnailPath': thumbnailPath,
         'filmstripPaths': filmstripPaths,
         'sourceDurationMs': sourceDurationMs,
@@ -206,8 +381,20 @@ class ClipItem {
         'height': height,
         'fps': fps,
         'hasAudio': hasAudio,
+        'isAudioOnly': isAudioOnly,
+        'label': label,
         'speed': speed,
+        'preservePitch': preservePitch,
+        'isReversed': isReversed,
+        'isFreezeFrame': isFreezeFrame,
         'volume': volume,
+        'isMuted': isMuted,
+        'fadeInMs': fadeInMs,
+        'fadeOutMs': fadeOutMs,
+        'waveformPeaks': waveformPeaks,
+        'volumePoints': volumePoints.map((p) => p.toJson()).toList(),
+        'audioRole': audioRole.name,
+        'duckingEnabled': duckingEnabled,
         'effects': effects.map((e) => e.toJson()).toList(),
         'keyframes': keyframes.map((k) => k.toJson()).toList(),
       };
@@ -216,6 +403,7 @@ class ClipItem {
         id: json['id'] as String,
         sourcePath: json['sourcePath'] as String,
         proxyPath: json['proxyPath'] as String?,
+        reversedPreviewPath: json['reversedPreviewPath'] as String?,
         thumbnailPath: json['thumbnailPath'] as String?,
         filmstripPaths: List<String>.from(
           (json['filmstripPaths'] as List?) ?? const [],
@@ -228,8 +416,29 @@ class ClipItem {
         height: (json['height'] as int?) ?? 1920,
         fps: ((json['fps'] as num?) ?? 30.0).toDouble(),
         hasAudio: (json['hasAudio'] as bool?) ?? true,
-        speed: ((json['speed'] as num?) ?? 1.0).toDouble(),
-        volume: ((json['volume'] as num?) ?? 1.0).toDouble(),
+        isAudioOnly: (json['isAudioOnly'] as bool?) ?? false,
+        label: json['label'] as String?,
+        speed: ((json['speed'] as num?) ?? 1.0).toDouble().clamp(0.1, 10.0),
+        preservePitch: (json['preservePitch'] as bool?) ?? true,
+        isReversed: (json['isReversed'] as bool?) ?? false,
+        isFreezeFrame: (json['isFreezeFrame'] as bool?) ?? false,
+        volume: ((json['volume'] as num?) ?? 1.0).toDouble().clamp(0.0, 2.0),
+        isMuted: (json['isMuted'] as bool?) ?? false,
+        fadeInMs: (json['fadeInMs'] as int?) ?? 0,
+        fadeOutMs: (json['fadeOutMs'] as int?) ?? 0,
+        waveformPeaks: ((json['waveformPeaks'] as List?) ?? const [])
+            .map((v) => (v as num).toDouble())
+            .toList(),
+        volumePoints: ((json['volumePoints'] as List?) ?? const [])
+            .map((p) => VolumeAutomationPoint.fromJson(
+                  Map<String, dynamic>.from(p as Map),
+                ))
+            .toList(),
+        audioRole: AudioRole.values.firstWhere(
+          (r) => r.name == json['audioRole'],
+          orElse: () => AudioRole.original,
+        ),
+        duckingEnabled: (json['duckingEnabled'] as bool?) ?? false,
         effects: ((json['effects'] as List?) ?? const [])
             .map((e) => EffectNode.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList(),
@@ -346,6 +555,18 @@ class WardProject {
           index: 0,
           clips: [],
         ),
+        TimelineTrack(
+          id: 'audio_0',
+          type: TrackType.audio,
+          index: 0,
+          clips: [],
+        ),
+        TimelineTrack(
+          id: 'audio_1',
+          type: TrackType.audio,
+          index: 1,
+          clips: [],
+        ),
       ],
     );
   }
@@ -361,7 +582,25 @@ class WardProject {
     );
   }
 
+  List<TimelineTrack> get audioTracks {
+    final list = tracks.where((t) => t.type == TrackType.audio).toList()
+      ..sort((a, b) => a.index.compareTo(b.index));
+    return list;
+  }
+
   List<ClipItem> get primaryClips => primaryVideoTrack.clips;
+
+  List<ClipItem> get allAudioClips =>
+      audioTracks.expand((t) => t.clips).toList();
+
+  ClipItem? findClipById(String clipId) {
+    for (final track in tracks) {
+      for (final clip in track.clips) {
+        if (clip.id == clipId) return clip;
+      }
+    }
+    return null;
+  }
 
   int get totalDurationMs {
     if (tracks.isEmpty) return 0;

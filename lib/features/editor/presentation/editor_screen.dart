@@ -1,9 +1,11 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/ward_theme.dart';
 import '../../../core/utils/time_formatter.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../audio/data/audio_tools_service.dart';
 import '../../media_import/data/media_probe_service.dart';
 import '../../media_import/presentation/import_sheet.dart';
 import '../../rendering/presentation/export_progress_screen.dart';
@@ -55,6 +57,169 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     }
   }
 
+  Future<void> _handleFreezeFrame() async {
+    final l10n = AppLocalizations.of(context);
+    final durationMs = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.freezeDurationTitle),
+        content: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [1000, 2000, 3000, 5000].map((ms) {
+            return ChoiceChip(
+              label: Text('${ms ~/ 1000} ${l10n.secondsShort}'),
+              selected: ms == 2000,
+              onSelected: (_) => Navigator.of(ctx).pop(ms),
+            );
+          }).toList(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(l10n.cancel),
+          ),
+        ],
+      ),
+    );
+    if (durationMs == null || !mounted) return;
+
+    final ok = await ref
+        .read(editorControllerProvider.notifier)
+        .insertFreezeFrameAtPlayhead(durationMs: durationMs);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.operationFailed)),
+      );
+    }
+  }
+
+  Future<void> _handleDetachAudio() async {
+    final l10n = AppLocalizations.of(context);
+    final ok = await ref
+        .read(editorControllerProvider.notifier)
+        .detachAudioFromSelectedClip(l10n.detachedAudioClipName);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ok ? l10n.audioDetachedSuccess : l10n.operationFailed),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleImportMusic() async {
+    final file = await FilePicker.pickFile(type: FileType.audio);
+    final path = file?.path;
+    if (path == null || path.isEmpty || !mounted) return;
+    try {
+      await ref
+          .read(editorControllerProvider.notifier)
+          .importMusicAtPlayhead(path);
+    } catch (_) {
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.importFailed)),
+      );
+    }
+  }
+
+  Future<void> _handleToggleVoiceover() async {
+    final l10n = AppLocalizations.of(context);
+    final state = ref.read(editorControllerProvider);
+    if (state == null) return;
+    final ctrl = ref.read(editorControllerProvider.notifier);
+
+    if (state.isRecordingVoiceover) {
+      await ctrl.stopVoiceoverRecording(l10n.voiceoverClipName);
+    } else {
+      final started = await ctrl.startVoiceoverRecording();
+      if (!started && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.microphonePermissionNeeded)),
+        );
+      }
+    }
+  }
+
+  Future<void> _handleOpenSfxSheet() async {
+    final l10n = AppLocalizations.of(context);
+    final selectedSfx = await showModalBottomSheet<BuiltInSoundEffect>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.soundEffectsLabel,
+                style: Theme.of(ctx)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: GridView.builder(
+                  shrinkWrap: true,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    childAspectRatio: 3.0,
+                  ),
+                  itemCount: AudioToolsService.builtInSoundEffects.length,
+                  itemBuilder: (ctx, i) {
+                    final sfx = AudioToolsService.builtInSoundEffects[i];
+                    return Material(
+                      color: WardTheme.surfaceElevated,
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => Navigator.of(ctx).pop(sfx),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.music_note_rounded,
+                                color: WardTheme.accent,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  sfx.nameAr,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (selectedSfx == null || !mounted) return;
+    await ref
+        .read(editorControllerProvider.notifier)
+        .addBuiltInSfxAtPlayhead(selectedSfx);
+  }
+
   Future<void> _handleExport() async {
     final state = ref.read(editorControllerProvider);
     if (state == null || state.project.primaryClips.isEmpty) {
@@ -79,11 +244,14 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     );
   }
 
-  String _importStageLabel(AppLocalizations l10n, ImportStage? stage) {
-    if (stage == ImportStage.proxy) {
-      return l10n.generatingProxy;
+  String _busyOverlayLabel(AppLocalizations l10n, EditorState state) {
+    if (state.isImporting) {
+      if (state.importStage == ImportStage.proxy) {
+        return l10n.generatingProxy;
+      }
+      return l10n.importingMedia;
     }
-    return l10n.importingMedia;
+    return l10n.processingMedia;
   }
 
   @override
@@ -140,7 +308,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 minimumSize: const Size(0, 36),
               ),
-              onPressed: state.isImporting ? null : _handleExport,
+              onPressed: state.isBusy ? null : _handleExport,
               child: Text(l10n.exportButton),
             ),
           ),
@@ -150,7 +318,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         children: [
           Column(
             children: [
-              // 1. Real-time Preview Area
+              // 1. Real-time Preview Area + Live Audio Meter
               Expanded(
                 flex: 5,
                 child: VideoPreviewPanel(
@@ -162,10 +330,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   onTapImport: _handleImport,
                 ),
               ),
-              // 2. Transport & Timecode Bar
+              // 2. Transport, Frame-Stepping & Timecode Bar
               Container(
                 height: 46,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: const BoxDecoration(
                   color: WardTheme.background,
                   border: Border.symmetric(
@@ -177,12 +345,23 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                     Text(
                       '${formatPreciseTimecodeMs(state.playheadMs)} / ${formatPreciseTimecodeMs(state.project.totalDurationMs)}',
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: 11.5,
                         fontFeatures: [FontFeature.tabularFigures()],
                         color: WardTheme.textSecondary,
                       ),
                     ),
                     const Spacer(),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      onPressed: state.project.primaryClips.isEmpty
+                          ? null
+                          : () => controller.stepFrame(-1),
+                      icon: const Icon(
+                        Icons.skip_previous_rounded,
+                        size: 20,
+                        color: WardTheme.textSecondary,
+                      ),
+                    ),
                     IconButton(
                       onPressed: state.project.primaryClips.isEmpty
                           ? null
@@ -193,6 +372,17 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                             : Icons.play_circle_filled_rounded,
                         color: WardTheme.accent,
                         size: 32,
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      onPressed: state.project.primaryClips.isEmpty
+                          ? null
+                          : () => controller.stepFrame(1),
+                      icon: const Icon(
+                        Icons.skip_next_rounded,
+                        size: 20,
+                        color: WardTheme.textSecondary,
                       ),
                     ),
                     const Spacer(),
@@ -221,9 +411,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   ],
                 ),
               ),
-              // 3. Interactive Multi-Clip Timeline
+              // 3. Interactive Multi-Track Timeline (Video + Audio Tracks)
               Expanded(
-                flex: 3,
+                flex: 4,
                 child: TimelineView(
                   project: state.project,
                   selectedClipId: state.selectedClipId,
@@ -243,9 +433,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                       newTrimEndMs: newEnd,
                     );
                   },
+                  onReorderVideoClips: controller.reorderVideoClips,
+                  onMoveAudioClip: controller.moveAudioClip,
                 ),
               ),
-              // 4. Contextual Bottom Toolbar
+              // 4. Contextual Bottom Toolbar (Trim / Speed / Audio / Canvas)
               EditorBottomToolbar(
                 state: state,
                 onAddClip: _handleImport,
@@ -264,11 +456,38 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   }
                 },
                 onCanvasChanged: controller.setCanvasRatio,
+                onSpeedChanged: (speed, preservePitch) {
+                  controller.setSelectedSpeed(
+                    speed,
+                    preservePitch: preservePitch,
+                  );
+                },
+                onToggleReverse: controller.toggleSelectedReverse,
+                onFreezeFrame: _handleFreezeFrame,
+                onVolumeChanged: controller.setSelectedVolume,
+                onToggleMute: controller.toggleSelectedMute,
+                onFadeChanged: (fadeIn, fadeOut) {
+                  controller.setSelectedFade(
+                    fadeInMs: fadeIn,
+                    fadeOutMs: fadeOut,
+                  );
+                },
+                onAddVolumePoint: () {
+                  final clip = state.selectedClip;
+                  if (clip != null) {
+                    controller.addVolumePointAtPlayhead(clip.volume);
+                  }
+                },
+                onClearVolumePoints: controller.clearSelectedVolumePoints,
+                onToggleDucking: controller.toggleSelectedDucking,
+                onDetachAudio: _handleDetachAudio,
+                onImportMusic: _handleImportMusic,
+                onToggleVoiceover: _handleToggleVoiceover,
+                onOpenSfxSheet: _handleOpenSfxSheet,
               ),
             ],
           ),
-          // Non-blocking progress overlay while importing/generating proxy
-          if (state.isImporting)
+          if (state.isBusy)
             Positioned.fill(
               child: Container(
                 color: Colors.black.withValues(alpha: 0.7),
@@ -289,7 +508,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                         const CircularProgressIndicator(color: WardTheme.accent),
                         const SizedBox(height: 16),
                         Text(
-                          _importStageLabel(l10n, state.importStage),
+                          _busyOverlayLabel(l10n, state),
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                       ],

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/audio/data/audio_tools_service.dart';
 import '../../features/media_import/data/media_probe_service.dart';
 import '../../features/projects/data/project_repository.dart';
 import '../../features/projects/data/ward_database.dart';
@@ -26,6 +27,15 @@ final projectRepositoryProvider = Provider<ProjectRepository>((ref) {
 
 final mediaProbeServiceProvider = Provider<MediaProbeService>((ref) {
   return MediaProbeService(fileStore: ref.watch(projectFileStoreProvider));
+});
+
+final audioToolsServiceProvider = Provider<AudioToolsService>((ref) {
+  final service = AudioToolsService(
+    fileStore: ref.watch(projectFileStoreProvider),
+    probeService: ref.watch(mediaProbeServiceProvider),
+  );
+  ref.onDispose(service.dispose);
+  return service;
 });
 
 final ffmpegBuilderProvider = Provider<FfmpegFilterGraphBuilder>((ref) {
